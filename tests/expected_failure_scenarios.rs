@@ -10,14 +10,8 @@ use given_when_then::scenario_run::{
     AttemptOutcome, ExpectedFailure, PanicMessage, PanicStep, RECORD_DIRECTORY_VARIABLE,
     RecordedStep, RecordedStepPosition, ScenarioCase, ScenarioRecord, StepPhase, UnexpectedPass,
 };
-use given_when_then::{ThenCheck, expect, scenarios};
+use given_when_then::{ThenCheck, expect};
 use serde::Serialize;
-
-#[derive(Serialize)]
-struct DiscountExample {
-    subtotal_cents: u32,
-    expected_discount_cents: u32,
-}
 
 fn equality_matcher_id() -> given_when_then::MatcherId {
     serde_json::from_str(r#""to_equal""#).expect("The legacy equality matcher ID decodes")
@@ -42,190 +36,226 @@ fn marker_line(marker: &str) -> u32 {
     u32::try_from(index + 1).expect("Line numbers fit in u32")
 }
 
-scenarios! {
-    feature!("Expected failure markers", {
-        scenario!(behavior = "failing.mismatched", "A failing expectation mismatches and lets the case pass", {
-            given!("An unimplemented discount calculation", {
-                let subtotal = 10_000_u32;
-            });
-            when!("The checkout runs", {
-                let discount = subtotal / 20;
-            });
-            then!("The failing expectation records the mismatch and subsequent assertions still run", |check| {
+#[given_when_then::feature("Expected failure markers")]
+mod expected_failure_markers {
+    use super::{
+        Serialize, expect, expect_discount_failing_in_helper, expect_passing_discount_in_helper,
+        fail_step,
+    };
+
+    #[derive(Serialize)]
+    struct DiscountExample {
+        subtotal_cents: u32,
+        expected_discount_cents: u32,
+    }
+
+    #[scenario(
+        behavior = "failing.mismatched",
+        "A failing expectation mismatches and lets the case pass"
+    )]
+    fn mismatched() {
+        given!("An unimplemented discount calculation", {
+            let subtotal = 10_000_u32;
+        });
+        when!("The checkout runs", {
+            let discount = subtotal / 20;
+        });
+        then!(
+            "The failing expectation records the mismatch and subsequent assertions still run",
+            |check| {
                 check.expect(discount).failing().to_equal(1_000_u32); // marker: direct_mismatch
                 expect(subtotal).to_equal(10_000_u32);
-            });
-        });
+            }
+        );
+    }
 
-        scenario!(behavior = "failing.helper_mismatch", "A helper calling failing resolves back to Then", {
-            given!("An unimplemented helper calculation", {
-                let subtotal = 10_000_u32;
-            });
-            when!("The helper value is computed", {
-                let discount = subtotal / 20;
-            });
-            then!("The helper failing comparison resolves its caller line", |check| {
+    #[scenario(
+        behavior = "failing.helper_mismatch",
+        "A helper calling failing resolves back to Then"
+    )]
+    fn helper_mismatch() {
+        given!("An unimplemented helper calculation", {
+            let subtotal = 10_000_u32;
+        });
+        when!("The helper value is computed", {
+            let discount = subtotal / 20;
+        });
+        then!(
+            "The helper failing comparison resolves its caller line",
+            |check| {
                 expect_discount_failing_in_helper(check, discount, 1_000_u32); // marker: helper_call_mismatch
-            });
+            }
+        );
+    }
+
+    #[scenario(
+        behavior = "failing.unexpected_pass_example",
+        "An example whose failing expectation now passes fails the test"
+    )]
+    #[ignore = "Exercised in a subprocess by integration tests"]
+    fn unexpected_pass_example(case: &DiscountExample) {
+        examples! {
+            large_order => DiscountExample {
+                subtotal_cents: 25_000,
+                expected_discount_cents: 2_500,
+            },
+        }
+        given!("A member has a cart worth <subtotal_cents> cents", {
+            let subtotal = case.subtotal_cents;
         });
-
-        scenario!(
-            behavior = "failing.unexpected_pass_example",
-            skip = "Exercised in a subprocess by integration tests",
-            "An example whose failing expectation now passes fails the test",
-            {
-                examples!(case: DiscountExample, {
-                    large_order => DiscountExample {
-                        subtotal_cents: 25_000,
-                        expected_discount_cents: 2_500,
-                    },
-                });
-                given!("A member has a cart worth <subtotal_cents> cents", {
-                    let subtotal = case.subtotal_cents;
-                });
-                when!("The discount is computed", {
-                    let discount = subtotal / 10;
-                });
-                then!("The receipt matches <expected_discount_cents> cents", |check| {
-                    check.expect(discount).failing().to_equal(case.expected_discount_cents); // marker: unexpected_pass_example
-                });
+        when!("The discount is computed", {
+            let discount = subtotal / 10;
+        });
+        then!(
+            "The receipt matches <expected_discount_cents> cents",
+            |check| {
+                check
+                    .expect(discount)
+                    .failing()
+                    .to_equal(case.expected_discount_cents); // marker: unexpected_pass_example
             }
         );
+    }
 
-        scenario!(
-            behavior = "failing.unexpected_pass_single",
-            skip = "Exercised in a subprocess by integration tests",
-            "A single case whose failing expectation now passes fails the test",
-            {
-                given!("A cart worth 10000 cents", {
-                    let subtotal = 10_000_u32;
-                });
-                when!("The discount is computed", {
-                    let discount = subtotal / 10;
-                });
-                then!("The receipt matches 1000 cents", |check| {
-                    check.expect(discount).failing().to_equal(1_000_u32); // marker: unexpected_pass_single
-                });
+    #[scenario(
+        behavior = "failing.unexpected_pass_single",
+        "A single case whose failing expectation now passes fails the test"
+    )]
+    #[ignore = "Exercised in a subprocess by integration tests"]
+    fn unexpected_pass_single() {
+        given!("A cart worth 10000 cents", {
+            let subtotal = 10_000_u32;
+        });
+        when!("The discount is computed", {
+            let discount = subtotal / 10;
+        });
+        then!("The receipt matches 1000 cents", |check| {
+            check.expect(discount).failing().to_equal(1_000_u32); // marker: unexpected_pass_single
+        });
+    }
+
+    #[scenario(
+        behavior = "failing.helper_unexpected_pass",
+        "A helper calling failing that now passes resolves back to Then"
+    )]
+    #[ignore = "Exercised in a subprocess by integration tests"]
+    fn helper_unexpected_pass() {
+        given!("A cart worth 10000 cents", {
+            let subtotal = 10_000_u32;
+        });
+        when!("The discount is computed", {
+            let discount = subtotal / 10;
+        });
+        then!(
+            "The helper unexpected pass resolves its caller line",
+            |check| {
+                expect_passing_discount_in_helper(check, discount, 1_000_u32); // marker: helper_call_pass
             }
         );
+    }
 
-        scenario!(
-            behavior = "failing.helper_unexpected_pass",
-            skip = "Exercised in a subprocess by integration tests",
-            "A helper calling failing that now passes resolves back to Then",
-            {
-                given!("A cart worth 10000 cents", {
-                    let subtotal = 10_000_u32;
-                });
-                when!("The discount is computed", {
-                    let discount = subtotal / 10;
-                });
-                then!("The helper unexpected pass resolves its caller line", |check| {
-                    expect_passing_discount_in_helper(check, discount, 1_000_u32); // marker: helper_call_pass
-                });
+    #[scenario(
+        behavior = "failing.broken_given",
+        "A panic in Given fails as a real panic"
+    )]
+    #[ignore = "Exercised in a subprocess by integration tests"]
+    fn broken_given() {
+        given!("Setup breaks", {
+            fail_step("broken given setup");
+        });
+        when!("Nothing runs", {});
+        then!("Unreached", |check| {
+            check.expect(1_u32).failing().to_equal(2_u32);
+        });
+    }
+
+    #[scenario(
+        behavior = "failing.broken_when",
+        "A panic in When fails as a real panic"
+    )]
+    #[ignore = "Exercised in a subprocess by integration tests"]
+    fn broken_when() {
+        given!("Valid setup", {});
+        when!("Action breaks", {
+            fail_step("broken when action");
+        });
+        then!("Unreached", |check| {
+            check.expect(1_u32).failing().to_equal(2_u32);
+        });
+    }
+
+    #[scenario(
+        behavior = "failing.unrelated_after_mismatch",
+        "An unrelated assertion failing after a failing mismatch wins as a real panic"
+    )]
+    #[ignore = "Exercised in a subprocess by integration tests"]
+    fn unrelated_after_mismatch() {
+        given!("Setup", {});
+        when!("Action", {});
+        then!(
+            "Failing mismatches then an ordinary assertion fails",
+            |check| {
+                check.expect(500_u32).failing().to_equal(1_000_u32);
+                expect(1_u32).to_equal(2_u32);
             }
         );
+    }
 
-        scenario!(
-            behavior = "failing.broken_given",
-            skip = "Exercised in a subprocess by integration tests",
-            "A panic in Given fails as a real panic",
-            {
-                given!("Setup breaks", {
-                    fail_step("broken given setup");
-                });
-                when!("Nothing runs", {});
-                then!("Unreached", |check| {
-                    check.expect(1_u32).failing().to_equal(2_u32);
-                });
-            }
-        );
+    #[scenario(
+        behavior = "failing.unrelated_after_pass",
+        "An unrelated assertion failing after a failing pass wins as a real panic"
+    )]
+    #[ignore = "Exercised in a subprocess by integration tests"]
+    fn unrelated_after_pass() {
+        given!("Setup", {});
+        when!("Action", {});
+        then!("Failing passes then an ordinary assertion fails", |check| {
+            check.expect(1_000_u32).failing().to_equal(1_000_u32);
+            expect(1_u32).to_equal(2_u32);
+        });
+    }
 
-        scenario!(
-            behavior = "failing.broken_when",
-            skip = "Exercised in a subprocess by integration tests",
-            "A panic in When fails as a real panic",
-            {
-                given!("Valid setup", {});
-                when!("Action breaks", {
-                    fail_step("broken when action");
-                });
-                then!("Unreached", |check| {
-                    check.expect(1_u32).failing().to_equal(2_u32);
-                });
-            }
-        );
+    #[scenario(
+        behavior = "failing.unrelated_before_failing",
+        "An unrelated assertion failing before failing wins as a real panic"
+    )]
+    #[ignore = "Exercised in a subprocess by integration tests"]
+    fn unrelated_before_failing() {
+        given!("Setup", {});
+        when!("Action", {});
+        then!("Ordinary assertion fails before failing runs", |check| {
+            expect(1_u32).to_equal(2_u32);
+            check.expect(500_u32).failing().to_equal(1_000_u32);
+        });
+    }
 
-        scenario!(
-            behavior = "failing.unrelated_after_mismatch",
-            skip = "Exercised in a subprocess by integration tests",
-            "An unrelated assertion failing after a failing mismatch wins as a real panic",
-            {
-                given!("Setup", {});
-                when!("Action", {});
-                then!("Failing mismatches then an ordinary assertion fails", |check| {
-                    check.expect(500_u32).failing().to_equal(1_000_u32);
-                    expect(1_u32).to_equal(2_u32);
-                });
-            }
-        );
+    #[scenario(
+        behavior = "failing.duplicate_after_mismatch",
+        "Calling failing twice in Then fails immediately after a mismatch"
+    )]
+    #[ignore = "Exercised in a subprocess by integration tests"]
+    fn duplicate_after_mismatch() {
+        given!("Setup", {});
+        when!("Action", {});
+        then!("Two failing comparisons run", |check| {
+            check.expect(1_u32).failing().to_equal(2_u32); // marker: first_duplicate_mismatch
+            check.expect(3_u32).failing().to_equal(4_u32); // marker: second_duplicate_mismatch
+        });
+    }
 
-        scenario!(
-            behavior = "failing.unrelated_after_pass",
-            skip = "Exercised in a subprocess by integration tests",
-            "An unrelated assertion failing after a failing pass wins as a real panic",
-            {
-                given!("Setup", {});
-                when!("Action", {});
-                then!("Failing passes then an ordinary assertion fails", |check| {
-                    check.expect(1_000_u32).failing().to_equal(1_000_u32);
-                    expect(1_u32).to_equal(2_u32);
-                });
-            }
-        );
-
-        scenario!(
-            behavior = "failing.unrelated_before_failing",
-            skip = "Exercised in a subprocess by integration tests",
-            "An unrelated assertion failing before failing wins as a real panic",
-            {
-                given!("Setup", {});
-                when!("Action", {});
-                then!("Ordinary assertion fails before failing runs", |check| {
-                    expect(1_u32).to_equal(2_u32);
-                    check.expect(500_u32).failing().to_equal(1_000_u32);
-                });
-            }
-        );
-
-        scenario!(
-            behavior = "failing.duplicate_after_mismatch",
-            skip = "Exercised in a subprocess by integration tests",
-            "Calling failing twice in Then fails immediately after a mismatch",
-            {
-                given!("Setup", {});
-                when!("Action", {});
-                then!("Two failing comparisons run", |check| {
-                    check.expect(1_u32).failing().to_equal(2_u32); // marker: first_duplicate_mismatch
-                    check.expect(3_u32).failing().to_equal(4_u32); // marker: second_duplicate_mismatch
-                });
-            }
-        );
-
-        scenario!(
-            behavior = "failing.duplicate_after_pass",
-            skip = "Exercised in a subprocess by integration tests",
-            "Calling failing twice in Then fails immediately after a pass",
-            {
-                given!("Setup", {});
-                when!("Action", {});
-                then!("Two failing comparisons run after a pass", |check| {
-                    check.expect(1_u32).failing().to_equal(1_u32); // marker: first_duplicate_pass
-                    check.expect(3_u32).failing().to_equal(3_u32); // marker: second_duplicate_pass
-                });
-            }
-        );
-    });
+    #[scenario(
+        behavior = "failing.duplicate_after_pass",
+        "Calling failing twice in Then fails immediately after a pass"
+    )]
+    #[ignore = "Exercised in a subprocess by integration tests"]
+    fn duplicate_after_pass() {
+        given!("Setup", {});
+        when!("Action", {});
+        then!("Two failing comparisons run after a pass", |check| {
+            check.expect(1_u32).failing().to_equal(1_u32); // marker: first_duplicate_pass
+            check.expect(3_u32).failing().to_equal(3_u32); // marker: second_duplicate_pass
+        });
+    }
 }
 
 fn fail_step(message: &str) {
@@ -327,7 +357,8 @@ fn assert_helper_call_site(call_site: &StepCallSite, expected_line: u32) {
 #[test]
 fn a_failing_mismatch_in_then_passes_the_native_test_and_records_not_yet_proven() {
     let expected_line = marker_line("// marker: direct_mismatch");
-    let (output, record) = run_recorded_test("failing::mismatched", TestFilter::Default);
+    let (output, record) =
+        run_recorded_test("expected_failure_markers::mismatched", TestFilter::Default);
     assert!(
         output.status.success(),
         "Mismatching `.failing()` should pass the native test; stderr:\n{}",
@@ -365,7 +396,7 @@ fn a_failing_mismatch_in_then_passes_the_native_test_and_records_not_yet_proven(
 fn an_unexpected_pass_in_an_example_records_before_failing_and_prints_case_and_location() {
     let expected_line = marker_line("// marker: unexpected_pass_example");
     let (output, record) = run_recorded_test(
-        "failing::unexpected_pass_example::large_order",
+        "expected_failure_markers::unexpected_pass_example::large_order",
         TestFilter::Ignored,
     );
     assert!(
@@ -393,7 +424,7 @@ fn an_unexpected_pass_in_an_example_records_before_failing_and_prints_case_and_l
                 position: SourcePosition {
                     file: file!().into(),
                     line: expected_line,
-                    column: 54,
+                    column: 22,
                 },
                 call_site: StepCallSite::InStep,
             },
@@ -409,7 +440,7 @@ fn an_unexpected_pass_in_an_example_records_before_failing_and_prints_case_and_l
         "stderr must name the example key:\n{stderr}"
     );
     assert!(
-        stderr.contains(&format!("{}:{expected_line}:54", file!())),
+        stderr.contains(&format!("{}:{expected_line}:22", file!())),
         "stderr must name the assertion file:line:col:\n{stderr}"
     );
     assert!(
@@ -425,8 +456,10 @@ fn an_unexpected_pass_in_an_example_records_before_failing_and_prints_case_and_l
 #[test]
 fn an_unexpected_pass_in_a_single_case_records_outcome() {
     let expected_line = marker_line("// marker: unexpected_pass_single");
-    let (output, record) =
-        run_recorded_test("failing::unexpected_pass_single", TestFilter::Ignored);
+    let (output, record) = run_recorded_test(
+        "expected_failure_markers::unexpected_pass_single",
+        TestFilter::Ignored,
+    );
     assert!(
         !output.status.success(),
         "Unexpectedly passing `.failing()` must fail the native test"
@@ -451,7 +484,7 @@ fn an_unexpected_pass_in_a_single_case_records_outcome() {
                 position: SourcePosition {
                     file: file!().into(),
                     line: expected_line,
-                    column: 54,
+                    column: 46,
                 },
                 call_site: StepCallSite::InStep,
             },
@@ -461,7 +494,10 @@ fn an_unexpected_pass_in_a_single_case_records_outcome() {
 
 #[test]
 fn broken_setup_or_unrelated_then_failures_always_record_panicked() {
-    let (given_out, given_rec) = run_recorded_test("failing::broken_given", TestFilter::Ignored);
+    let (given_out, given_rec) = run_recorded_test(
+        "expected_failure_markers::broken_given",
+        TestFilter::Ignored,
+    );
     assert!(!given_out.status.success());
     match given_rec.outcome {
         AttemptOutcome::Panicked(panic) => {
@@ -483,7 +519,8 @@ fn broken_setup_or_unrelated_then_failures_always_record_panicked() {
         | AttemptOutcome::Failed { .. } => panic!("Expected Panicked in Given"),
     }
 
-    let (when_out, when_rec) = run_recorded_test("failing::broken_when", TestFilter::Ignored);
+    let (when_out, when_rec) =
+        run_recorded_test("expected_failure_markers::broken_when", TestFilter::Ignored);
     assert!(!when_out.status.success());
     match when_rec.outcome {
         AttemptOutcome::Panicked(panic) => {
@@ -506,9 +543,9 @@ fn broken_setup_or_unrelated_then_failures_always_record_panicked() {
     }
 
     for test_name in [
-        "failing::unrelated_after_mismatch",
-        "failing::unrelated_after_pass",
-        "failing::unrelated_before_failing",
+        "expected_failure_markers::unrelated_after_mismatch",
+        "expected_failure_markers::unrelated_after_pass",
+        "expected_failure_markers::unrelated_before_failing",
     ] {
         let (output, record) = run_recorded_test(test_name, TestFilter::Ignored);
         assert!(!output.status.success(), "{test_name} must fail");
@@ -543,12 +580,12 @@ fn broken_setup_or_unrelated_then_failures_always_record_panicked() {
 fn a_second_failing_comparison_in_then_fails_immediately_naming_the_first_location() {
     for (test_name, first_line, second_line) in [
         (
-            "failing::duplicate_after_mismatch",
+            "expected_failure_markers::duplicate_after_mismatch",
             marker_line("// marker: first_duplicate_mismatch"),
             marker_line("// marker: second_duplicate_mismatch"),
         ),
         (
-            "failing::duplicate_after_pass",
+            "expected_failure_markers::duplicate_after_pass",
             marker_line("// marker: first_duplicate_pass"),
             marker_line("// marker: second_duplicate_pass"),
         ),
@@ -608,8 +645,10 @@ fn helper_failing_comparisons_resolve_call_site_back_to_then() {
     let mismatch_call_line = marker_line("// marker: helper_call_mismatch");
     let pass_call_line = marker_line("// marker: helper_call_pass");
 
-    let (mismatch_out, mismatch_rec) =
-        run_recorded_test("failing::helper_mismatch", TestFilter::Default);
+    let (mismatch_out, mismatch_rec) = run_recorded_test(
+        "expected_failure_markers::helper_mismatch",
+        TestFilter::Default,
+    );
     assert!(mismatch_out.status.success());
     match mismatch_rec.outcome {
         AttemptOutcome::NotYetProven(expected_failure) => {
@@ -627,8 +666,10 @@ fn helper_failing_comparisons_resolve_call_site_back_to_then() {
         | AttemptOutcome::Failed { .. } => panic!("Expected NotYetProven"),
     }
 
-    let (pass_out, pass_rec) =
-        run_recorded_test("failing::helper_unexpected_pass", TestFilter::Ignored);
+    let (pass_out, pass_rec) = run_recorded_test(
+        "expected_failure_markers::helper_unexpected_pass",
+        TestFilter::Ignored,
+    );
     assert!(!pass_out.status.success());
     match pass_rec.outcome {
         AttemptOutcome::UnexpectedPass(unexpected_pass) => {

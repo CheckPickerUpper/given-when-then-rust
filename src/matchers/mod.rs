@@ -76,8 +76,8 @@ impl<Identity> MatcherDescription<&str, Identity> {
     }
 }
 
-/// Describes a matcher from its type alone so a scenario can declare it with
-/// `matcher!(Type);` inside [`crate::scenarios!`].
+/// Describes a matcher from its type alone so a feature module can declare it with
+/// `matcher!(Type);` inside [`crate::feature`].
 pub trait DescribeMatcher {
     const DESCRIPTION: MatcherDescription;
 }
@@ -85,7 +85,7 @@ pub trait DescribeMatcher {
 /// A typed comparison used by [`crate::Expectation::to`].
 ///
 /// Keep reusable matchers in your test support module and declare each type in
-/// `scenarios!` to include its description in the report.
+/// a `#[feature]` module to include its description in the report.
 ///
 /// ```text
 /// use std::convert::Infallible;

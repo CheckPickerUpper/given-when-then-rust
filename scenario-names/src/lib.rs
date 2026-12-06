@@ -1,4 +1,4 @@
-//! The names a `scenarios!` declaration gives, parsed by one rule that both the macro and the
+//! The names a `#[feature]` module gives, parsed by one rule that both the macro and the
 //! report reader use.
 
 use serde::{Deserialize, Serialize};

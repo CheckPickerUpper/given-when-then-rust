@@ -1,4 +1,4 @@
-//! The scenarios a `scenarios!` declaration generates, in declaration order.
+//! The scenarios a `#[feature]` module generates, in declaration order.
 
 use std::path::PathBuf;
 
@@ -14,7 +14,7 @@ use crate::json_file::{JsonFileFailure, publish_json_file};
 use crate::matchers::{CustomMatcherId, DescribeMatcher, MatcherDescription};
 use crate::panic_location::SourcePosition;
 
-/// Every Feature of one `scenarios!` declaration.
+/// Every Feature of one `#[feature]` module.
 #[derive(Debug, Deserialize, Serialize)]
 pub struct ScenarioCatalog {
     pub features: Vec<Feature<CatalogScenario>>,
@@ -197,7 +197,7 @@ enum CatalogRecordFailure {
 #[doc(hidden)]
 pub const CATALOG_DIRECTORY_VARIABLE: &str = "GIVEN_WHEN_THEN_CATALOG_DIR";
 
-/// The name of the ignored test that `scenarios!` generates to save a module's catalog.
+/// The name of the ignored test that `#[feature]` generates to save a module's catalog.
 #[doc(hidden)]
 pub const CATALOG_TEST_NAME: &str = given_when_then_macros::catalog_test_name!();
 

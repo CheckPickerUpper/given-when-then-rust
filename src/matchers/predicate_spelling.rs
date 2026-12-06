@@ -1,4 +1,4 @@
-//! Type checks emitted by `scenarios!` for predicates with a dedicated matcher.
+//! Type checks emitted by `#[feature]` for predicates with a dedicated matcher.
 
 use std::{convert::Infallible, marker::PhantomData};
 
