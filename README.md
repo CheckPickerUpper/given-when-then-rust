@@ -10,7 +10,7 @@
 [![Rust 2024](https://img.shields.io/badge/Rust-2024-b9472d?style=flat-square&logo=rust&logoColor=white)](Cargo.toml)
 [![MIT or Apache 2.0](https://img.shields.io/badge/License-MIT_OR_Apache--2.0-0f766e?style=flat-square)](#licence)
 
-[Try it](#try-it) · [Install the report command](#install) · [RPG walkthrough](docs/rpg.md) · [Reference](#reference)
+[Try it](#try-it) · [Why use it?](https://github.com/CheckPickerUpper/given-when-then-rust/blob/main/docs/why-given-when-then.md) · [Install the report command](#install) · [RPG walkthrough](docs/rpg.md) · [Reference](#reference)
 
 </div>
 
@@ -34,7 +34,7 @@ then!("The hero has <expected_hp> HP", |check| {
 When the potion restores only 10 HP, the report marks **Then** and shows
 **Expected 50** and **Received 40** for the injured hero.
 
-![Potion test failure in the HTML report. The injured hero has 40 HP instead of 50.](assets/rpg-healing-failure.png)
+![Potion test failure in the HTML report. The injured hero has 40 HP instead of 50.](https://raw.githubusercontent.com/CheckPickerUpper/given-when-then-rust/main/assets/rpg-healing-failure.png)
 
 ## Try it
 
