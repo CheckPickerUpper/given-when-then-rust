@@ -423,13 +423,18 @@ impl GoScenario {
     }
 
     fn check_behavior_id(&self, field: &'static str) -> Result<(), GoCatalogRefusal> {
-        BehaviorId::try_from(self.id.clone()).map(drop).map_err(
-            |BehaviorIdRefusal::NotDottedLowerSnakeCase { value }| GoCatalogRefusal::InvalidName {
-                field,
-                value,
-                position: self.position.clone(),
-            },
-        )
+        BehaviorId::try_from(self.id.clone())
+            .map(drop)
+            .map_err(|refusal| match refusal {
+                BehaviorIdRefusal::NotDottedLowerSnakeCase { value }
+                | BehaviorIdRefusal::PathKeywordSegment { value, .. } => {
+                    GoCatalogRefusal::InvalidName {
+                        field,
+                        value,
+                        position: self.position.clone(),
+                    }
+                }
+            })
     }
 
     fn check_examples(

@@ -327,7 +327,7 @@ fn assert_helper_call_site(call_site: &StepCallSite, expected_line: u32) {
 #[test]
 fn a_failing_mismatch_in_then_passes_the_native_test_and_records_not_yet_proven() {
     let expected_line = marker_line("// marker: direct_mismatch");
-    let (output, record) = run_recorded_test("scenario_failing_dmismatched", TestFilter::Default);
+    let (output, record) = run_recorded_test("failing::mismatched", TestFilter::Default);
     assert!(
         output.status.success(),
         "Mismatching `.failing()` should pass the native test; stderr:\n{}",
@@ -365,7 +365,7 @@ fn a_failing_mismatch_in_then_passes_the_native_test_and_records_not_yet_proven(
 fn an_unexpected_pass_in_an_example_records_before_failing_and_prints_case_and_location() {
     let expected_line = marker_line("// marker: unexpected_pass_example");
     let (output, record) = run_recorded_test(
-        "scenario_failing_dunexpected_upass_uexample_example_large_order",
+        "failing::unexpected_pass_example::large_order",
         TestFilter::Ignored,
     );
     assert!(
@@ -425,10 +425,8 @@ fn an_unexpected_pass_in_an_example_records_before_failing_and_prints_case_and_l
 #[test]
 fn an_unexpected_pass_in_a_single_case_records_outcome() {
     let expected_line = marker_line("// marker: unexpected_pass_single");
-    let (output, record) = run_recorded_test(
-        "scenario_failing_dunexpected_upass_usingle",
-        TestFilter::Ignored,
-    );
+    let (output, record) =
+        run_recorded_test("failing::unexpected_pass_single", TestFilter::Ignored);
     assert!(
         !output.status.success(),
         "Unexpectedly passing `.failing()` must fail the native test"
@@ -463,8 +461,7 @@ fn an_unexpected_pass_in_a_single_case_records_outcome() {
 
 #[test]
 fn broken_setup_or_unrelated_then_failures_always_record_panicked() {
-    let (given_out, given_rec) =
-        run_recorded_test("scenario_failing_dbroken_ugiven", TestFilter::Ignored);
+    let (given_out, given_rec) = run_recorded_test("failing::broken_given", TestFilter::Ignored);
     assert!(!given_out.status.success());
     match given_rec.outcome {
         AttemptOutcome::Panicked(panic) => {
@@ -486,8 +483,7 @@ fn broken_setup_or_unrelated_then_failures_always_record_panicked() {
         | AttemptOutcome::Failed { .. } => panic!("Expected Panicked in Given"),
     }
 
-    let (when_out, when_rec) =
-        run_recorded_test("scenario_failing_dbroken_uwhen", TestFilter::Ignored);
+    let (when_out, when_rec) = run_recorded_test("failing::broken_when", TestFilter::Ignored);
     assert!(!when_out.status.success());
     match when_rec.outcome {
         AttemptOutcome::Panicked(panic) => {
@@ -510,9 +506,9 @@ fn broken_setup_or_unrelated_then_failures_always_record_panicked() {
     }
 
     for test_name in [
-        "scenario_failing_dunrelated_uafter_umismatch",
-        "scenario_failing_dunrelated_uafter_upass",
-        "scenario_failing_dunrelated_ubefore_ufailing",
+        "failing::unrelated_after_mismatch",
+        "failing::unrelated_after_pass",
+        "failing::unrelated_before_failing",
     ] {
         let (output, record) = run_recorded_test(test_name, TestFilter::Ignored);
         assert!(!output.status.success(), "{test_name} must fail");
@@ -547,12 +543,12 @@ fn broken_setup_or_unrelated_then_failures_always_record_panicked() {
 fn a_second_failing_comparison_in_then_fails_immediately_naming_the_first_location() {
     for (test_name, first_line, second_line) in [
         (
-            "scenario_failing_dduplicate_uafter_umismatch",
+            "failing::duplicate_after_mismatch",
             marker_line("// marker: first_duplicate_mismatch"),
             marker_line("// marker: second_duplicate_mismatch"),
         ),
         (
-            "scenario_failing_dduplicate_uafter_upass",
+            "failing::duplicate_after_pass",
             marker_line("// marker: first_duplicate_pass"),
             marker_line("// marker: second_duplicate_pass"),
         ),
@@ -613,7 +609,7 @@ fn helper_failing_comparisons_resolve_call_site_back_to_then() {
     let pass_call_line = marker_line("// marker: helper_call_pass");
 
     let (mismatch_out, mismatch_rec) =
-        run_recorded_test("scenario_failing_dhelper_umismatch", TestFilter::Default);
+        run_recorded_test("failing::helper_mismatch", TestFilter::Default);
     assert!(mismatch_out.status.success());
     match mismatch_rec.outcome {
         AttemptOutcome::NotYetProven(expected_failure) => {
@@ -631,10 +627,8 @@ fn helper_failing_comparisons_resolve_call_site_back_to_then() {
         | AttemptOutcome::Failed { .. } => panic!("Expected NotYetProven"),
     }
 
-    let (pass_out, pass_rec) = run_recorded_test(
-        "scenario_failing_dhelper_uunexpected_upass",
-        TestFilter::Ignored,
-    );
+    let (pass_out, pass_rec) =
+        run_recorded_test("failing::helper_unexpected_pass", TestFilter::Ignored);
     assert!(!pass_out.status.success());
     match pass_rec.outcome {
         AttemptOutcome::UnexpectedPass(unexpected_pass) => {

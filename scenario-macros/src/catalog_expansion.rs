@@ -1,3 +1,4 @@
+use std::collections::BTreeMap;
 use std::num::NonZeroUsize;
 
 use given_when_then_names::Tag;
@@ -31,7 +32,7 @@ pub(crate) fn expand_catalog(declaration: &CatalogDeclaration) -> TokenStream {
         });
         quote!(#library::scenario_catalog::register_matcher::<#matcher>(#position))
     });
-    let mut native_items = Vec::new();
+    let mut expanded = ExpandedCases::new();
     let features: Vec<_> = declaration
         .features
         .iter()
@@ -42,9 +43,7 @@ pub(crate) fn expand_catalog(declaration: &CatalogDeclaration) -> TokenStream {
                 .iter()
                 .map(|group| match group {
                     ScenarioGroup::Feature(scenario) => {
-                        let scenario = expand_scenario(library, scenario);
-                        native_items.push(scenario.native_items);
-                        let entry = scenario.catalog_entry;
+                        let entry = expand_scenario(library, scenario, &mut expanded);
                         quote!(#library::scenario_catalog::FeatureSection::Scenario { scenario: #entry })
                     }
                     ScenarioGroup::Rule(rule) => {
@@ -52,11 +51,7 @@ pub(crate) fn expand_catalog(declaration: &CatalogDeclaration) -> TokenStream {
                         let entries: Vec<_> = rule
                             .scenarios
                             .iter()
-                            .map(|scenario| {
-                                let scenario = expand_scenario(library, scenario);
-                                native_items.push(scenario.native_items);
-                                scenario.catalog_entry
-                            })
+                            .map(|scenario| expand_scenario(library, scenario, &mut expanded))
                             .collect();
                         quote!(#library::scenario_catalog::FeatureSection::Rule {
                             name: #name.to_owned(),
@@ -71,8 +66,13 @@ pub(crate) fn expand_catalog(declaration: &CatalogDeclaration) -> TokenStream {
             })
         })
         .collect();
+    let case_items = &expanded.case_items;
+    let nested_modules = expand_root_modules(library, &expanded.module_tree);
+    let leaf_name_probes = expand_leaf_name_probes(&expanded.leaf_names);
     quote! {
-        #(#native_items)*
+        #(#case_items)*
+        #nested_modules
+        #leaf_name_probes
 
         #[cfg(test)]
         fn scenario_catalog(
@@ -92,14 +92,108 @@ pub(crate) fn expand_catalog(declaration: &CatalogDeclaration) -> TokenStream {
     }
 }
 
-struct ScenarioExpansion {
-    native_items: TokenStream,
-    catalog_entry: TokenStream,
+struct ExpandedCases {
+    case_items: Vec<TokenStream>,
+    module_tree: ModuleNode,
+    leaf_names: BTreeMap<String, Span>,
+    next_case: usize,
+    next_example: usize,
 }
 
-struct CasesExpansion {
-    native_items: TokenStream,
-    catalog_cases: TokenStream,
+impl ExpandedCases {
+    fn new() -> Self {
+        Self {
+            case_items: Vec::new(),
+            module_tree: ModuleNode::new(Span::call_site()),
+            leaf_names: BTreeMap::new(),
+            next_case: 0,
+            next_example: 0,
+        }
+    }
+
+    fn allocate_example_const(&mut self, span: Span) -> Ident {
+        let index = self.next_example;
+        self.next_example += 1;
+        format_ident!("__GWT_EXAMPLE_{index}", span = span)
+    }
+
+    fn emit_example_const(&mut self, constant: &Ident, value_type: &syn::Type, value: &syn::Expr) {
+        self.case_items.push(quote! {
+            #[cfg(test)]
+            const #constant: #value_type = #value;
+        });
+    }
+
+    fn register_case_test(&mut self, registration: CaseRegistration<'_>) -> TokenStream {
+        let index = self.next_case;
+        self.next_case += 1;
+        let case_fn = format_ident!("__gwt_case_{index}", span = Span::mixed_site());
+        self.case_items.push(expand_case_fn(
+            registration.library,
+            &case_fn,
+            &registration.case,
+            registration.execution,
+            &registration.body,
+        ));
+        self.leaf_names
+            .entry(registration.leaf_name.to_owned())
+            .or_insert(registration.leaf_span);
+        let mut node = &mut self.module_tree;
+        for &segment in registration.module_segments {
+            node = node
+                .modules
+                .entry(segment.to_owned())
+                .or_insert_with(|| ModuleNode::new(registration.module_span));
+        }
+        node.tests.push(TestLeaf {
+            name: registration.leaf_name.to_owned(),
+            span: registration.leaf_span,
+            case_fn,
+            ignore: registration.ignore,
+        });
+        catalog_test_name(
+            registration.library,
+            registration.module_segments,
+            registration.module_span,
+            registration.leaf_name,
+            registration.leaf_span,
+        )
+    }
+}
+
+struct CaseRegistration<'case> {
+    library: &'case TokenStream,
+    module_segments: &'case [&'case str],
+    module_span: Span,
+    leaf_name: &'case str,
+    leaf_span: Span,
+    case: TokenStream,
+    ignore: TokenStream,
+    execution: &'case ScenarioExecution,
+    body: TokenStream,
+}
+
+struct ModuleNode {
+    span: Span,
+    modules: BTreeMap<String, Self>,
+    tests: Vec<TestLeaf>,
+}
+
+impl ModuleNode {
+    fn new(span: Span) -> Self {
+        Self {
+            span,
+            modules: BTreeMap::new(),
+            tests: Vec::new(),
+        }
+    }
+}
+
+struct TestLeaf {
+    name: String,
+    span: Span,
+    case_fn: Ident,
+    ignore: TokenStream,
 }
 
 struct ExpandedSteps<'scenario> {
@@ -108,14 +202,15 @@ struct ExpandedSteps<'scenario> {
     execution: &'scenario ScenarioExecution,
 }
 
-fn expand_scenario(library: &TokenStream, scenario: &ScenarioDeclaration) -> ScenarioExpansion {
+fn expand_scenario(
+    library: &TokenStream,
+    scenario: &ScenarioDeclaration,
+    expanded: &mut ExpandedCases,
+) -> TokenStream {
     let behavior = scenario.behavior.literal();
     let sentence = &scenario.sentence;
-    let (native_items, catalog_body) = match &scenario.body {
-        ScenarioBody::ToDo => (
-            TokenStream::new(),
-            quote!(#library::scenario_catalog::ScenarioBody::ToDo),
-        ),
+    let catalog_body = match &scenario.body {
+        ScenarioBody::ToDo => quote!(#library::scenario_catalog::ScenarioBody::ToDo),
         ScenarioBody::Written(written) => {
             let steps = expand_catalog_steps(library, &written.steps, |sentence| {
                 let literal = &sentence.literal;
@@ -127,30 +222,22 @@ fn expand_scenario(library: &TokenStream, scenario: &ScenarioDeclaration) -> Sce
                     #library::scenario_catalog::ScenarioRun::Skipped { reason: #reason.to_owned() }
                 ),
             };
-            let cases = expand_cases(library, &scenario.behavior, written);
-            let catalog_cases = cases.catalog_cases;
-            (
-                cases.native_items,
-                quote!(#library::scenario_catalog::ScenarioBody::Written {
-                    steps: ::std::boxed::Box::new(#steps),
-                    run: #run,
-                    cases: #catalog_cases,
-                }),
-            )
+            let catalog_cases = expand_cases(library, &scenario.behavior, written, expanded);
+            quote!(#library::scenario_catalog::ScenarioBody::Written {
+                steps: ::std::boxed::Box::new(#steps),
+                run: #run,
+                cases: #catalog_cases,
+            })
         }
     };
     let tags = scenario.tags.iter().map(Tag::as_str);
-    let catalog_entry = quote! {
+    quote! {
         #library::scenario_catalog::CatalogScenario {
             behavior: #behavior.to_owned(),
             sentence: #sentence.to_owned(),
             tags: #library::scenario_catalog::catalog_tags(#behavior, &[#(#tags),*])?,
             body: #catalog_body,
         }
-    };
-    ScenarioExpansion {
-        native_items,
-        catalog_entry,
     }
 }
 
@@ -166,8 +253,8 @@ fn expand_cases(
     library: &TokenStream,
     behavior_id: &BehaviorDeclaration,
     scenario: &WrittenScenario,
-) -> CasesExpansion {
-    let test_name = behavior_id.test_name();
+    expanded: &mut ExpandedCases,
+) -> TokenStream {
     let behavior = behavior_id.literal();
     let ignore = ignore_attribute(&scenario.run);
     let steps = ExpandedSteps {
@@ -177,106 +264,218 @@ fn expand_cases(
     };
     match &scenario.examples {
         ScenarioExamples::Single => {
-            let test = format_ident!("{test_name}", span = behavior.span());
-            let case = quote!(#library::scenario_run::ScenarioCase::Single { behavior: #behavior });
-            let native_test = catalog_test_name(library, &test);
-            CasesExpansion {
-                native_items: expand_native_test(
-                    library,
-                    &test,
-                    &case,
-                    &ignore,
-                    steps.execution,
-                    &steps.native_body,
-                ),
-                catalog_cases: quote!(#library::scenario_catalog::ScenarioCases::Single {
-                    native_test: #native_test,
-                }),
-            }
+            let module_segments: Vec<&str> = behavior_id
+                .parent_segments()
+                .iter()
+                .map(String::as_str)
+                .collect();
+            let native_test = expanded.register_case_test(CaseRegistration {
+                library,
+                module_segments: &module_segments,
+                module_span: behavior_id.span(),
+                leaf_name: behavior_id.leaf_segment(),
+                leaf_span: behavior_id.span(),
+                case: quote!(#library::scenario_run::ScenarioCase::Single { behavior: #behavior }),
+                ignore,
+                execution: steps.execution,
+                body: steps.native_body,
+            });
+            quote!(#library::scenario_catalog::ScenarioCases::Single {
+                native_test: #native_test,
+            })
         }
-        ScenarioExamples::Table(table) => {
-            expand_examples(library, &behavior, &test_name, &ignore, &steps, table)
-        }
+        ScenarioExamples::Table(table) => expand_examples(
+            library,
+            behavior_id,
+            &behavior,
+            &ignore,
+            &steps,
+            table,
+            expanded,
+        ),
     }
+}
+
+struct ExampleExpansionContext<'scenario> {
+    library: &'scenario TokenStream,
+    module_segments: &'scenario [&'scenario str],
+    module_span: Span,
+    behavior: &'scenario LitStr,
+    ignore: &'scenario TokenStream,
+    steps: &'scenario ExpandedSteps<'scenario>,
+    table: &'scenario ExampleTable,
 }
 
 fn expand_examples(
     library: &TokenStream,
+    behavior_id: &BehaviorDeclaration,
     behavior: &LitStr,
-    test_name: &str,
     ignore: &TokenStream,
     steps: &ExpandedSteps<'_>,
     table: &ExampleTable,
-) -> CasesExpansion {
-    let examples: Vec<_> = table
+    expanded: &mut ExpandedCases,
+) -> TokenStream {
+    let module_segments: Vec<&str> = behavior_id.all_segments().collect();
+    let context = ExampleExpansionContext {
+        library,
+        module_segments: &module_segments,
+        module_span: behavior_id.span(),
+        behavior,
+        ignore,
+        steps,
+        table,
+    };
+    let rows: Vec<_> = table
         .rows
         .iter()
-        .map(|row| expand_example(library, behavior, test_name, ignore, steps, table, row))
+        .map(|row| expand_example(&context, row, expanded))
         .collect();
-    let native_items = examples.iter().map(|example| &example.native_items);
-    let rows = examples.iter().map(|example| &example.catalog_entry);
-    CasesExpansion {
-        native_items: quote!(#(#native_items)*),
-        catalog_cases: quote!(#library::scenario_catalog::ScenarioCases::Examples {
-            rows: ::std::vec![#(#rows),*],
-        }),
-    }
+    quote!(#library::scenario_catalog::ScenarioCases::Examples {
+        rows: ::std::vec![#(#rows),*],
+    })
 }
 
 fn expand_example(
-    library: &TokenStream,
-    behavior: &LitStr,
-    test_name: &str,
-    ignore: &TokenStream,
-    steps: &ExpandedSteps<'_>,
-    table: &ExampleTable,
+    context: &ExampleExpansionContext<'_>,
     row: &ExampleDeclaration,
-) -> ScenarioExpansion {
-    let binding = &table.binding;
-    let value_type = &table.value_type;
-    let key = row.key.to_string();
-    let value = &row.value;
-    let test = format_ident!("{test_name}_example_{key}", span = row.key.span());
-    let constant = format_ident!(
-        "{}",
-        test.to_string().to_ascii_uppercase(),
-        span = row.key.span()
-    );
-    let case = quote!(#library::scenario_run::ScenarioCase::Example {
-        behavior: #behavior,
-        key: #key,
-    });
-    let body = &steps.native_body;
-    let example_body = quote! {
-        let #binding = &#constant;
-        #body
-    };
-    let native_test = expand_native_test(
+    expanded: &mut ExpandedCases,
+) -> TokenStream {
+    let library = context.library;
+    let binding = &context.table.binding;
+    let behavior = context.behavior;
+    let key = &row.key;
+    let constant = expanded.allocate_example_const(row.span);
+    expanded.emit_example_const(&constant, &context.table.value_type, &row.value);
+    let body = &context.steps.native_body;
+    let catalog_name = expanded.register_case_test(CaseRegistration {
         library,
-        &test,
-        &case,
-        ignore,
-        steps.execution,
-        &example_body,
-    );
-    let catalog_name = catalog_test_name(library, &test);
-    let sentences = expand_catalog_steps(library, steps.sentences, |sentence| {
+        module_segments: context.module_segments,
+        module_span: context.module_span,
+        leaf_name: key,
+        leaf_span: row.span,
+        case: quote!(#library::scenario_run::ScenarioCase::Example {
+            behavior: #behavior,
+            key: #key,
+        }),
+        ignore: context.ignore.clone(),
+        execution: context.steps.execution,
+        body: quote! {
+            let #binding = &#constant;
+            #body
+        },
+    });
+    let sentences = expand_catalog_steps(library, context.steps.sentences, |sentence| {
         expand_step_sentence(sentence, &constant)
     });
-    ScenarioExpansion {
-        native_items: quote! {
-            #[cfg(test)]
-            const #constant: #value_type = #value;
-            #native_test
-        },
-        catalog_entry: quote!(#library::scenario_catalog::encode_example(
-            #behavior,
-            #key,
-            #catalog_name,
-            &#constant,
-            #sentences,
-        )?),
+    quote!(#library::scenario_catalog::encode_example(
+        #behavior,
+        #key,
+        #catalog_name,
+        &#constant,
+        #sentences,
+    )?)
+}
+
+fn expand_root_modules(library: &TokenStream, root: &ModuleNode) -> TokenStream {
+    let modules = root
+        .modules
+        .iter()
+        .map(|(name, node)| expand_module(library, name, node, 0));
+    quote!(#(#modules)*)
+}
+
+fn expand_module(
+    library: &TokenStream,
+    name: &str,
+    node: &ModuleNode,
+    parent_depth: usize,
+) -> TokenStream {
+    let depth = parent_depth + 1;
+    let cfg_test = module_cfg_test(parent_depth);
+    let visibility = caller_visibility(parent_depth);
+    let ident = raw_segment_ident(name, node.span);
+    let module_path_const = module_path_declaration(&node.tests, depth);
+    let caller = super_path(depth);
+    let tests = node.tests.iter().map(|leaf| {
+        let leaf_ident = raw_segment_ident(&leaf.name, leaf.span);
+        let case_fn = &leaf.case_fn;
+        let ignore = &leaf.ignore;
+        quote! {
+            #[test]
+            #ignore
+            fn #leaf_ident(
+            ) -> ::std::result::Result<(), #library::scenario_run::ScenarioRecordRefusal> {
+                #caller::#case_fn()
+            }
+        }
+    });
+    let children = node
+        .modules
+        .iter()
+        .map(|(child_name, child)| expand_module(library, child_name, child, depth));
+    quote! {
+        #cfg_test
+        #visibility mod #ident {
+            #module_path_const
+            #(#tests)*
+            #(#children)*
+        }
     }
+}
+
+fn module_cfg_test(parent_depth: usize) -> TokenStream {
+    if parent_depth == 0 {
+        return quote!(#[cfg(test)]);
+    }
+    TokenStream::new()
+}
+
+fn module_path_declaration(tests: &[TestLeaf], depth: usize) -> TokenStream {
+    if tests.is_empty() {
+        return TokenStream::new();
+    }
+    let visibility = caller_visibility(depth);
+    quote!(#visibility const __GWT_MODULE_PATH: &str = ::core::module_path!();)
+}
+
+fn expand_leaf_name_probes(leaf_names: &BTreeMap<String, Span>) -> TokenStream {
+    if leaf_names.is_empty() {
+        return TokenStream::new();
+    }
+    let probes = leaf_names.iter().map(|(name, span)| {
+        let ident = raw_segment_ident(name, *span);
+        quote! {
+            pub(super) mod #ident {
+                pub(in super::super) const PATH: &str = ::core::module_path!();
+            }
+        }
+    });
+    quote! {
+        #[cfg(test)]
+        mod __gwt_leaf_names {
+            #(#probes)*
+        }
+    }
+}
+
+fn caller_visibility(hops_to_caller: usize) -> TokenStream {
+    match hops_to_caller {
+        0 => TokenStream::new(),
+        1 => quote!(pub(super)),
+        hops => {
+            let path = super_path(hops);
+            quote!(pub(in #path))
+        }
+    }
+}
+
+fn super_path(hops: usize) -> TokenStream {
+    let supers = std::iter::repeat_n(quote!(super), hops);
+    quote!(#(#supers)::*)
+}
+
+fn raw_segment_ident(segment: &str, span: Span) -> Ident {
+    Ident::new_raw(segment, span)
 }
 
 fn expand_catalog_steps(
@@ -315,15 +514,27 @@ fn expand_catalog_phase(
     })
 }
 
-fn catalog_test_name(library: &TokenStream, test: &Ident) -> TokenStream {
-    quote!(#library::scenario_catalog::native_test_name(::std::concat!(::std::module_path!(), "::", ::std::stringify!(#test))))
+fn catalog_test_name(
+    library: &TokenStream,
+    module_segments: &[&str],
+    module_span: Span,
+    leaf_name: &str,
+    leaf_span: Span,
+) -> TokenStream {
+    let module_path = module_segments
+        .iter()
+        .map(|segment| raw_segment_ident(segment, module_span));
+    let leaf_ident = raw_segment_ident(leaf_name, leaf_span);
+    quote!(#library::scenario_catalog::native_test_name(
+        self::#(#module_path)::*::__GWT_MODULE_PATH,
+        self::__gwt_leaf_names::#leaf_ident::PATH,
+    ))
 }
 
-fn expand_native_test(
+fn expand_case_fn(
     library: &TokenStream,
-    test: &Ident,
+    case_fn: &Ident,
     case: &TokenStream,
-    ignore: &TokenStream,
     execution: &ScenarioExecution,
     body: &TokenStream,
 ) -> TokenStream {
@@ -335,9 +546,8 @@ fn expand_native_test(
     };
     let steps = step_tracker();
     quote! {
-        #[test]
-        #ignore
-        fn #test() -> ::std::result::Result<(), #library::scenario_run::ScenarioRecordRefusal> {
+        #[cfg(test)]
+        fn #case_fn() -> ::std::result::Result<(), #library::scenario_run::ScenarioRecordRefusal> {
             #library::scenario_run::run_scenario(
                 #case,
                 #library::scenario_run::ScenarioSource { file: ::core::file!() },

@@ -228,13 +228,18 @@ pub fn record_catalog(
     })
 }
 
-/// Removes the crate component that the native test harness omits.
+/// Builds the native test name libtest lists from the test's enclosing `module_path!()` and
+/// the probe module's `module_path!()` whose final segment is the test function's identifier.
 #[doc(hidden)]
 #[must_use]
-pub fn native_test_name(path: &str) -> String {
-    path.split_once("::")
-        .map_or(path, |(_, test)| test)
-        .to_owned()
+pub fn native_test_name(module_path: &str, leaf_module_path: &str) -> String {
+    let module = module_path
+        .split_once("::")
+        .map_or(module_path, |(_, rest)| rest);
+    let leaf = leaf_module_path
+        .rsplit_once("::")
+        .map_or(leaf_module_path, |(_, name)| name);
+    format!("{module}::{leaf}")
 }
 
 /// The tags of one scenario, from the text the macro parsed them from.

@@ -3,7 +3,9 @@ use std::collections::{BTreeMap, btree_map::Entry};
 use given_when_then_names::steps::{
     AdditionalStep, AdditionalStepLabel, PhaseSteps, ScenarioSteps, StepPhase,
 };
-use given_when_then_names::{BehaviorId, BehaviorIdRefusal, Tag, is_lower_snake_case};
+use given_when_then_names::{
+    BehaviorId, BehaviorIdRefusal, Tag, is_lower_snake_case, is_rust_path_keyword,
+};
 use proc_macro2::{Span, TokenStream};
 use syn::ext::IdentExt;
 use syn::{
@@ -12,6 +14,7 @@ use syn::{
     punctuated::Punctuated,
 };
 
+use crate::catalog_expansion::CATALOG_TEST;
 use crate::step_sentence_expansion::{StepSentence, parse_step_sentence};
 
 pub(crate) struct CatalogDeclaration {
@@ -78,6 +81,8 @@ enum ScenarioMarker {
 
 pub(crate) struct BehaviorDeclaration {
     id: BehaviorId,
+    parent_segments: Vec<String>,
+    leaf_segment: String,
     span: Span,
 }
 
@@ -103,7 +108,8 @@ pub(crate) struct ExampleTable {
 }
 
 pub(crate) struct ExampleDeclaration {
-    pub(crate) key: Ident,
+    pub(crate) key: String,
+    pub(crate) span: Span,
     pub(crate) value: Expr,
 }
 
@@ -125,16 +131,16 @@ impl Parse for CatalogDeclaration {
         if features.is_empty() {
             return Err(input.error("Declare at least one Feature"));
         }
-        let mut behavior_ids = BTreeMap::new();
+        let mut declared_behaviors = BehaviorTrieNode::empty();
         for feature in &features {
             for group in &feature.groups {
                 match group {
                     ScenarioGroup::Feature(scenario) => {
-                        record_behavior_id(&mut behavior_ids, scenario)?;
+                        declared_behaviors.record(&scenario.behavior)?;
                     }
                     ScenarioGroup::Rule(rule) => {
                         for scenario in &rule.scenarios {
-                            record_behavior_id(&mut behavior_ids, scenario)?;
+                            declared_behaviors.record(&scenario.behavior)?;
                         }
                     }
                 }
@@ -456,12 +462,7 @@ impl Parse for ExampleTable {
         }
         let mut keys = BTreeMap::new();
         for row in &rows {
-            record_identity(
-                &mut keys,
-                row.key.to_string(),
-                row.key.span(),
-                "example key",
-            )?;
+            record_identity(&mut keys, row.key.clone(), row.span, "example key")?;
         }
         Ok(Self {
             binding,
@@ -473,16 +474,33 @@ impl Parse for ExampleTable {
 
 impl Parse for ExampleDeclaration {
     fn parse(input: ParseStream<'_>) -> Result<Self> {
-        let key: Ident = input.parse()?;
-        if !is_lower_snake_case(&key.to_string()) {
+        let raw_key = Ident::parse_any(input)?;
+        let span = raw_key.span();
+        let key = raw_key.unraw().to_string();
+        if !is_lower_snake_case(&key) {
             return Err(Error::new(
-                key.span(),
+                span,
                 "Write the example key in lower snake case",
+            ));
+        }
+        if is_rust_path_keyword(&key) {
+            return Err(Error::new(
+                span,
+                format!(
+                    "Example key {key:?} is a Rust path keyword; `self`, `super`, and `crate` cannot be example keys"
+                ),
+            ));
+        }
+        if key == CATALOG_TEST {
+            return Err(Error::new(
+                span,
+                format!("Example key cannot use reserved catalog test name {CATALOG_TEST:?}"),
             ));
         }
         input.parse::<Token![=>]>()?;
         Ok(Self {
             key,
+            span,
             value: input.parse()?,
         })
     }
@@ -491,39 +509,130 @@ impl Parse for ExampleDeclaration {
 impl BehaviorDeclaration {
     fn parse(literal: &LitStr) -> Result<Self> {
         let span = literal.span();
-        let id = BehaviorId::try_from(literal.value()).map_err(
-            |BehaviorIdRefusal::NotDottedLowerSnakeCase { .. }| {
-                Error::new(
-                    span,
-                    "Write the behavior ID as dotted lower snake case, such as checkout.member_discount",
-                )
-            },
-        )?;
-        Ok(Self { id, span })
+        let id = BehaviorId::try_from(literal.value()).map_err(|refusal| match refusal {
+            BehaviorIdRefusal::NotDottedLowerSnakeCase { .. } => Error::new(
+                span,
+                "Write the behavior ID as dotted lower snake case, such as checkout.member_discount",
+            ),
+            BehaviorIdRefusal::PathKeywordSegment { segment, .. } => Error::new(
+                span,
+                format!(
+                    "Behavior ID segment {segment:?} is a Rust path keyword; `self`, `super`, and `crate` cannot be behavior segments"
+                ),
+            ),
+        })?;
+        let Some((parent, leaf)) = id.as_str().rsplit_once('.') else {
+            return Err(Error::new(
+                span,
+                "Write the behavior ID as dotted lower snake case, such as checkout.member_discount",
+            ));
+        };
+        if leaf == CATALOG_TEST {
+            return Err(Error::new(
+                span,
+                format!("Behavior ID cannot end with reserved catalog test name {CATALOG_TEST:?}"),
+            ));
+        }
+        let parent_segments = parent.split('.').map(str::to_owned).collect();
+        let leaf_segment = leaf.to_owned();
+        Ok(Self {
+            id,
+            parent_segments,
+            leaf_segment,
+            span,
+        })
     }
 
     pub(crate) fn literal(&self) -> LitStr {
         LitStr::new(self.id.as_str(), self.span)
     }
 
-    pub(crate) fn test_name(&self) -> String {
-        // Keep dots and underscores distinct in native test names.
-        let name = self.id.as_str().replace('_', "_u").replace('.', "_d");
-        format!("scenario_{name}")
+    pub(crate) fn parent_segments(&self) -> &[String] {
+        &self.parent_segments
+    }
+
+    pub(crate) fn leaf_segment(&self) -> &str {
+        &self.leaf_segment
+    }
+
+    pub(crate) fn span(&self) -> Span {
+        self.span
+    }
+
+    pub(crate) fn all_segments(&self) -> impl Iterator<Item = &str> {
+        self.parent_segments
+            .iter()
+            .map(String::as_str)
+            .chain(std::iter::once(self.leaf_segment.as_str()))
     }
 }
 
-fn record_behavior_id(
-    ids: &mut BTreeMap<String, Span>,
-    scenario: &ScenarioDeclaration,
-) -> Result<()> {
-    let behavior = &scenario.behavior;
-    record_identity(
-        ids,
-        behavior.id.as_str().to_owned(),
-        behavior.span,
-        "behavior ID",
-    )
+#[derive(Clone, Copy)]
+struct DeclaredBehavior<'scenario> {
+    id: &'scenario str,
+    span: Span,
+}
+
+struct BehaviorTrieNode<'scenario> {
+    declared: Option<DeclaredBehavior<'scenario>>,
+    children: BTreeMap<&'scenario str, Self>,
+}
+
+impl<'scenario> BehaviorTrieNode<'scenario> {
+    fn empty() -> Self {
+        Self {
+            declared: None,
+            children: BTreeMap::new(),
+        }
+    }
+
+    fn first_declared(&self) -> Option<DeclaredBehavior<'scenario>> {
+        if let Some(declared) = self.declared {
+            return Some(declared);
+        }
+        self.children.values().find_map(Self::first_declared)
+    }
+
+    fn record(&mut self, behavior: &'scenario BehaviorDeclaration) -> Result<()> {
+        let id = behavior.id.as_str();
+        let span = behavior.span;
+        let mut node = self;
+        for segment in behavior.all_segments() {
+            if let Some(existing) = node.declared {
+                return Err(declaration_conflict(
+                    span,
+                    format!(
+                        "Behavior ID {id:?} collides with prefix behavior ID {:?}; a behavior ID cannot be a prefix of another",
+                        existing.id
+                    ),
+                    existing.span,
+                    existing.id,
+                ));
+            }
+            node = node.children.entry(segment).or_insert_with(Self::empty);
+        }
+        if let Some(existing) = node.declared {
+            return Err(declaration_conflict(
+                span,
+                format!("Duplicate behavior ID {id:?}"),
+                existing.span,
+                existing.id,
+            ));
+        }
+        if let Some(existing) = node.first_declared() {
+            return Err(declaration_conflict(
+                span,
+                format!(
+                    "Behavior ID {id:?} collides with behavior ID {:?}; a behavior ID cannot be a prefix of another",
+                    existing.id
+                ),
+                existing.span,
+                existing.id,
+            ));
+        }
+        node.declared = Some(DeclaredBehavior { id, span });
+        Ok(())
+    }
 }
 
 fn record_identity(
@@ -539,14 +648,28 @@ fn record_identity(
         }
         Entry::Occupied(first) => {
             let name = first.key();
-            let mut error = Error::new(location, format!("Duplicate {description} {name:?}"));
-            error.combine(Error::new(
+            Err(declaration_conflict(
+                location,
+                format!("Duplicate {description} {name:?}"),
                 *first.get(),
-                format!("First declaration of {name:?}"),
-            ));
-            Err(error)
+                name,
+            ))
         }
     }
+}
+
+fn declaration_conflict(
+    location: Span,
+    message: String,
+    first_location: Span,
+    first_name: &str,
+) -> Error {
+    let mut error = Error::new(location, message);
+    error.combine(Error::new(
+        first_location,
+        format!("First declaration of {first_name:?}"),
+    ));
+    error
 }
 
 fn read_invocation(input: ParseStream<'_>) -> Result<Macro> {

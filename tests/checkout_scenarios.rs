@@ -111,14 +111,14 @@ fn catalog_lists_the_checkout_rule_and_scenario_in_declaration_order() {
                             "cases": {
                                 "kind": "examples",
                                 "rows": [
-                                    {"key": "standard_order", "native_test": "scenario_checkout_dmember_udiscount_example_standard_order", "values": {
+                                    {"key": "standard_order", "native_test": "checkout::member_discount::standard_order", "values": {
                                         "subtotal_cents": 10_000, "expected_discount_cents": 1_000
                                     }, "steps": {
                                         "given": { "primary": "A member adds items worth 10000 cents to their cart", "additional": [] },
                                         "when": { "primary": "The member checks out", "additional": [] },
                                         "then": { "primary": "The receipt shows a discount of 1000 cents", "additional": [] },
                                     }},
-                                    {"key": "large_order", "native_test": "scenario_checkout_dmember_udiscount_example_large_order", "values": {
+                                    {"key": "large_order", "native_test": "checkout::member_discount::large_order", "values": {
                                         "subtotal_cents": 25_000, "expected_discount_cents": 2_500
                                     }, "steps": {
                                         "given": { "primary": "A member adds items worth 25000 cents to their cart", "additional": [] },
@@ -143,7 +143,7 @@ fn catalog_lists_the_checkout_rule_and_scenario_in_declaration_order() {
                                 "then": { "primary": "The receipt shows no discount", "additional": [] },
                             },
                             "run": {"kind": "runs"},
-                            "cases": {"kind": "single", "native_test": "scenario_checkout_dempty_uorder"},
+                            "cases": {"kind": "single", "native_test": "checkout::empty_order"},
                         },
                     },
                 }, {
@@ -160,7 +160,7 @@ fn catalog_lists_the_checkout_rule_and_scenario_in_declaration_order() {
                                 "then": { "primary": "Store credit pays for part of the order", "additional": [] },
                             },
                             "run": {"kind": "skipped", "reason": "Waiting on the store credit API"},
-                            "cases": {"kind": "single", "native_test": "scenario_checkout_dstore_ucredit"},
+                            "cases": {"kind": "single", "native_test": "checkout::store_credit"},
                         },
                     },
                 }, {

@@ -22,12 +22,22 @@ pub fn is_lower_snake_case(name: &str) -> bool {
         })
 }
 
+/// Rust path keywords that cannot name a generated module or test function.
+pub const RUST_PATH_KEYWORDS: [&str; 3] = ["self", "super", "crate"];
+
+/// Whether `name` is a Rust path keyword (`self`, `super`, or `crate`).
+#[must_use]
+pub fn is_rust_path_keyword(name: &str) -> bool {
+    RUST_PATH_KEYWORDS.contains(&name)
+}
+
 /// A dotted lower snake case behavior ID, such as `checkout.member_discount`.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(try_from = "String", into = "String")]
 pub struct BehaviorId(String);
 
 impl BehaviorId {
+    /// The dotted behavior ID text.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
@@ -39,17 +49,29 @@ impl BehaviorId {
 pub enum BehaviorIdRefusal {
     #[error("{value:?}. Use a dotted lower snake case ID such as checkout.member_discount")]
     NotDottedLowerSnakeCase { value: String },
+    #[error(
+        "{value:?} uses Rust path keyword {segment:?}; `self`, `super`, and `crate` cannot be behavior segments"
+    )]
+    PathKeywordSegment { value: String, segment: String },
 }
 
 impl TryFrom<String> for BehaviorId {
     type Error = BehaviorIdRefusal;
 
     fn try_from(value: String) -> Result<Self, Self::Error> {
-        if value.contains('.') && value.split('.').all(is_lower_snake_case) {
-            Ok(Self(value))
-        } else {
-            Err(BehaviorIdRefusal::NotDottedLowerSnakeCase { value })
+        if !value.contains('.') || !value.split('.').all(is_lower_snake_case) {
+            return Err(BehaviorIdRefusal::NotDottedLowerSnakeCase { value });
         }
+        if let Some(segment) = value
+            .split('.')
+            .find(|segment| is_rust_path_keyword(segment))
+        {
+            return Err(BehaviorIdRefusal::PathKeywordSegment {
+                segment: segment.to_owned(),
+                value,
+            });
+        }
+        Ok(Self(value))
     }
 }
 
