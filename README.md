@@ -9,9 +9,9 @@
 [![crates.io](https://img.shields.io/crates/v/given-when-then?style=flat-square&color=b9472d)](https://crates.io/crates/given-when-then)
 [![GitHub stars](https://img.shields.io/badge/GitHub-Stars-24292f?style=flat-square&logo=github&logoColor=white)](https://github.com/CheckPickerUpper/given-when-then-rust/stargazers)
 [![Rust 2024](https://img.shields.io/badge/Rust-2024-b9472d?style=flat-square&logo=rust&logoColor=white)](Cargo.toml)
-[![MIT or Apache 2.0](https://img.shields.io/badge/License-MIT_OR_Apache--2.0-0f766e?style=flat-square)](#licence)
+[![MIT or Apache 2.0](https://img.shields.io/badge/License-MIT_OR_Apache--2.0-0f766e?style=flat-square)](#license)
 
-[Live HTML report](https://checkpickerupper.github.io/given-when-then-rust/) · [Why this exists](#why-this-exists) · [Install](#install) · [Design philosophy](#design-philosophy) · [Matcher reference](#matcher-reference) · [RPG walkthrough](docs/rpg.md)
+[Live HTML report](https://checkpickerupper.github.io/given-when-then-rust/) · [Why this exists](#why-this-exists) · [Install](#install) · [HTML report](#html-report) · [Design philosophy](#design-philosophy) · [Guides](#guides)
 
 </div>
 
@@ -31,43 +31,58 @@ open the HTML report to inspect every pass and failure. Read
 
 ## A healing potion restores up to 20 HP
 
-The [potion scenario](tests/rpg_scenarios.rs) runs with two starting values.
-The injured hero goes from 30 to 50 HP. The hero who starts at 95 HP reaches 100.
+The [RPG scenario suite](tests/rpg_scenarios.rs) declares a feature, a rule, and
+a parameterized scenario with two starting values. The injured hero goes from 30
+to 50 HP, and the hero starting at 95 HP caps at 100.
 
 ```rust
-#[scenario(
-    behavior = "combat.potion_healing",
-    tags = ["healing"],
-    "A potion restores up to 20 HP"
-)]
-fn potion_healing(row: &HealingCase) {
-    examples! {
-        injured => HealingCase { starting_hp: 30, expected_hp: 50 },
-        near_full => HealingCase { starting_hp: 95, expected_hp: 100 },
+#[given_when_then::feature("RPG combat")]
+mod rpg_combat {
+    #[rule("Potions cannot heal past maximum HP")]
+    mod potion_cap {
+        use serde::Serialize;
+
+        const MAX_HP: u32 = 100;
+        const POTION_HP: u32 = 20;
+
+        #[derive(Serialize)]
+        struct HealingCase {
+            starting_hp: u32,
+            expected_hp: u32,
+        }
+
+        #[scenario(
+            behavior = "combat.potion_healing",
+            tags = ["healing"],
+            "A potion restores up to 20 HP"
+        )]
+        fn potion_healing(row: &HealingCase) {
+            examples! {
+                injured => HealingCase { starting_hp: 30, expected_hp: 50 },
+                near_full => HealingCase { starting_hp: 95, expected_hp: 100 },
+            }
+            given!("A hero has <starting_hp> HP", {
+                let starting_hp = row.starting_hp;
+            });
+            when!("The hero drinks a healing potion", {
+                let healed = (starting_hp + POTION_HP).min(MAX_HP);
+            });
+            then!("The hero has <expected_hp> HP", |check| {
+                check.expect(healed).to_equal(row.expected_hp);
+            });
+        }
     }
-    given!("A hero has <starting_hp> HP", {
-        let starting_hp = row.starting_hp;
-    });
-    when!("The hero drinks a healing potion", {
-        let healed = (starting_hp + POTION_HP).min(MAX_HP);
-    });
-    then!("The hero has <expected_hp> HP", |check| {
-        check.expect(healed).to_equal(row.expected_hp);
-    });
 }
 ```
 
-When the potion restores only 10 HP, the report marks **Then** and shows
-**Expected 50** and **Received 40** for the injured hero. Open the
-[live interactive HTML report](https://checkpickerupper.github.io/given-when-then-rust/)
-to inspect the failure, search cases, and filter by status or tag.
-
-![Potion test failure in the HTML report. The injured hero has 40 HP instead of 50.](https://raw.githubusercontent.com/CheckPickerUpper/given-when-then-rust/main/assets/rpg-healing-failure.png)
+Each scenario expands into native Rust `#[test]` functions under its module path
+(`rpg_combat::potion_cap::potion_healing::injured` and `...::near_full`), so
+`cargo test` and `cargo nextest run` filter and run them directly.
 
 ## Install
 
 Add `given-when-then` as a dev-dependency, then install `cargo-given-when-then`
-once to build the HTML and JSON reports.
+once to build the standalone HTML and JSON reports.
 
 ```sh
 cargo add --dev given-when-then
@@ -75,35 +90,36 @@ cargo install --locked cargo-given-when-then
 cargo given-when-then test
 ```
 
+Use `cargo given-when-then nextest` if `cargo-nextest` is installed to attach
+per-attempt captured stdout and stderr via JUnit XML.
+
 The library and the Cargo subcommand ship as separate crates so your project's
 `cargo test` builds do not compile the CLI, HTML template engine, syntax
 highlighter, or JUnit parser. You can run scenarios with plain `cargo test` or
 `cargo nextest run` without installing the runner.
 
-## Try it
+## HTML report
 
-Clone the repository and run the RPG suite directly.
+When a case fails, `report.html` places the expected and received diff directly
+under the failing step, shows a syntax-highlighted source frame, and copies a
+single-case rerun command in one click. The page also separates expected
+failures (**Not yet proven** and **Unexpected pass**), expands retry attempt
+history, checks Git and test-binary provenance before and after the run, and
+supports keyboard search and navigation (`/` to search, `j` and `k` to jump
+between problems).
 
-```sh
-git clone https://github.com/CheckPickerUpper/given-when-then-rust.git
-cd given-when-then-rust
-cargo test --test rpg_scenarios
-cargo given-when-then test --test rpg_scenarios
-```
+Open the [live interactive HTML report](https://checkpickerupper.github.io/given-when-then-rust/)
+to inspect failures, search cases, and filter by status or tag.
 
-The [RPG walkthrough](docs/rpg.md) shows how to check that a sword hit deals
-8 to 12 damage, that a chest gives two coins, a key and a potion in any order,
-and that a spell fails because the hero is out of mana.
+![Standalone HTML report showing a failing step diff, syntax-highlighted source frame, expected failure row, and expanded retry attempt](assets/report-overview.png)
 
-To reproduce the failure screenshot, open the [potion scenario](tests/rpg_scenarios.rs)
-and replace `POTION_HP` with `10` in the regular potion's **When** step. Run
-`cargo given-when-then test --test rpg_scenarios`, open the printed `report.html`
-path, and expand **Injured** under **Problems**. Restore `POTION_HP` to make
-the test pass again.
+Also see the [RPG potion failure screenshot](assets/rpg-healing-failure.png),
+[checkout failure screenshot](assets/checkout-failure.png), and
+[passing checkout run](assets/checkout-report.png).
 
 ## Design philosophy
 
-- **Every matcher owns one job and refuses alternate spellings at compile time.**
+- **One matcher per job, checked at compile time.**
   `to_be_empty` checks empty text or collections (`to_have_length(0)` is refused
   inside `#[feature]`). `to_have_length` counts collection elements, while
   `to_have_char_count` counts Unicode scalar values in text. `to_be_in_range`
@@ -128,164 +144,25 @@ the test pass again.
 - **Every outcome stays distinct in the report.** A `.failing()` check that
   mismatches records the case as **Not yet proven**; once the code is fixed and
   the check starts matching, the run fails as an **Unexpected pass** so you
-  remove `.failing()`. Skipped scenarios, `todo` scenarios, filtered-out cases
+  remove `.failing()`. Ignored scenarios, `todo` scenarios, filtered-out cases
   (**Not run**), and interrupted runs (**Incomplete**) each keep their own state.
 - **Failures keep both values and the failing step.** Every matcher records the
   expected value, the received value, and the step sentence where the mismatch
   happened, so the report names the exact failing step without rerunning under a
   debugger.
 
-## Reference
+## Guides
 
-Put `#[given_when_then::feature("Feature name")]` on an inline `mod` in an
-integration test or a `#[cfg(test)]` module. Pass `crate = path` when the
-`given-when-then` dependency is renamed in `Cargo.toml`, such as
-`#[gwt::feature("Balances", crate = gwt)]`. Each feature module generates
-native Rust tests and a scenario catalog. Run the tests directly with
-`cargo test` or `cargo nextest run`.
-
-Group scenarios inside a `#[feature]` module, and mark a child `mod` with
-`#[rule("Rule name")]` when several scenarios share one rule or helper types.
-Mark each scenario function with `#[scenario(behavior = "...", "Sentence")]`
-and a stable dotted `behavior` ID, such as `combat.potion_healing`. Normal
-Rust items (`use`, `const`, `struct`, helper functions) stay in place inside
-feature and rule modules.
-
-For parameterized scenarios, take the example row by shared reference
-(`fn name(row: &Case)`) and place `examples! { key => expr, ... }` as the first
-statement in the function. Example values must work as constants and serialize
-with Serde. The generated tests and the catalog read the same values.
-
-| Syntax | What it does |
+| I want to... | Guide |
 | --- | --- |
-| `tags = ["payments", "slow"]` inside `#[scenario(...)]` | Adds lower snake case tags. Filter cases by tag and status together in the report. |
-| `#[ignore = "Waiting on the store credit API"]` on `fn` | Keeps the steps and ignores the generated tests. Each case shows the reason in the report. |
-| `async fn` | Runs the scenario on a current-thread Tokio runtime (requires the `tokio` feature). |
-| `todo` inside `#[scenario(...)]` on an empty `fn` | Declares only the scenario sentence. The report lists it as **To do**. |
-
-The [checkout example](tests/checkout_scenarios.rs) tests a member discount.
-Its [failure report](assets/checkout-failure.png) shows the discount falling
-from 1,000¢ to 900¢.
-
-## Matcher reference
-
-Start a check with `check.expect(received)` inside a `Then` step (required when
-chaining `.failing()`), or `expect(received)` anywhere in a test. Chain `.not()`
-before a matcher that allows negation, and `.failing()` after `.not()` to mark
-one expected failure in a `Then` step.
-
-| Matcher | Checks | `.not()` |
-| --- | --- | --- |
-| `to_equal(expected)` | Value equality via `PartialEq`. | Yes |
-| `to_approx(expected, tolerance)` | Two finite `f64` values differ by at most `tolerance`. | Yes |
-| `to_be_in_range(range)` | A primitive integer falls inside an inclusive, exclusive, or unbounded range (`10..=20`, `10..`, `..=20`). | No |
-| `to_be_true()` | A boolean flag is `true`. Use a value-showing matcher when one fits. | No |
-| `to_be_false()` | A boolean flag is `false`. Use a value-showing matcher when one fits. | No |
-| `to_be_some()` | An `Option` holds `Some`. | No |
-| `to_be_none()` | An `Option` is `None`. | No |
-| `to_be_ok()` | A `Result` holds `Ok`. | No |
-| `to_be_err()` | A `Result` holds `Err`. | No |
-| `to_be_empty()` | Text or a collection has no characters or items. | Yes |
-| `to_have_length(count)` | A collection has `count` elements (arrays, slices, `Vec`, maps, sets). | Yes |
-| `to_have_char_count(count)` | Text has `count` Unicode scalar values (`char`s). | Yes |
-| `to_contain(expected)` | Text contains a substring, or a collection contains an element. | Yes |
-| `to_start_with(prefix)` | Text starts with `prefix`. | Yes |
-| `to_end_with(suffix)` | Text ends with `suffix`. | Yes |
-| `to_have_same_items_as(expected)` | Collection items and counts match in any order; failures list missing and extra items. | Yes |
-| `to_match_json_subset(expected)` | A `serde_json::Value` contains every field in `expected`; nested objects use the same subset rule, while arrays and scalars must equal `expected`. | Yes |
-| `to_panic()` | A zero-argument closure panics by unwinding. | Yes |
-| `to_satisfy(description, predicate)` | A one-use predicate holds over `&Received`; failures show `description` as the expected value. | Yes |
-
-### Compile-time spelling rules in `#[feature]`
-
-Inside a `#[feature]` module, the macro rejects redundant forms and points to
-the specific matcher:
-
-- Use `to_be_empty()` instead of `to_have_length(0)` or `to_have_char_count(0)`.
-- Use `to_be_true()` or `to_be_false()` instead of `to_equal(true)` or `to_equal(false)`.
-- Use the dedicated matcher instead of passing a predicate expression (such as
-  `items.contains(&x)` or `text.starts_with("a")`) into `to_be_true()`, even
-  when stored in a local `let` binding. Values from an `examples!` row remain
-  valid arguments to `to_have_length` and `to_equal`, and helper functions
-  outside `#[feature]` can still return a `bool`.
-
-### Custom matchers
-
-Implement `DescribeMatcher` and `Matcher<Received>` for domain assertions you
-reuse across scenarios, call them with `expect(received).to(MyMatcher)`, and
-register `matcher!(MyMatcher);` inside the `#[feature]` module so its
-description appears in the HTML report's matcher reference.
-
-## Run the tests and write the report
-
-Pass Cargo or nextest flags after `test` or `nextest`. With `test`, put `--`
-before arguments for the test binaries.
-
-```sh
-cargo given-when-then nextest --test rpg_scenarios -E 'not test(/near_full/)'
-cargo given-when-then test --test rpg_scenarios -- --skip near_full
-```
-
-Filter scenarios by catalog metadata before the runner arguments with `--tag`,
-`--behavior`, or `--feature`:
-
-```sh
-cargo given-when-then test --tag healing --test rpg_scenarios
-```
-
-The command prints case counts and the HTML report path, and names every
-selected case that has no readable saved result. If the test runner succeeds
-and such a case exists, the command saves both reports and exits with code 3.
-Other completed runs return the test runner's exit code. If the command cannot
-produce the report, it exits with code 2.
-
-Each run writes these files to a new directory under `target/given-when-then`
-by default. Pass `--report-dir` before the test runner's arguments to choose a
-different parent directory.
-
-- `report.html`, the report to open in a browser.
-- `report.json`, the same report as JSON.
-- `attempts/`, one JSON file for each test attempt.
-- `catalogs/`, the catalog of each test binary.
-- `junit.xml` and `nextest-tool-config.toml` for nextest runs. The tool config
-  sends nextest's JUnit report to `junit.xml`.
-
-Nextest records standard output and standard error from failed tests in JUnit
-so the HTML report can show them. `cargo test` runs omit captured test output
-from the report. If the workspace's nextest profile sets a different JUnit
-path, the HTML report says it found no JUnit report at the run's path.
-
-The command lists the tests with the same arguments as the run, so a case the
-filters leave out shows **Not run** and a selected case with no result shows
-**Incomplete**. Put nextest options that only `cargo nextest run` accepts,
-such as retries, in a [nextest profile](https://nexte.st/docs/configuration/)
-and select it with `--profile`.
-
-The command sets `GIVEN_WHEN_THEN_RECORD_DIR` for the test run.
-
-## Compare two runs
-
-Pass two saved JSON reports to `compare`. Open the generated HTML to see which
-cases regressed, started passing, or changed their steps or inputs.
-
-```sh
-cargo given-when-then compare --previous baseline/report.json --current latest/report.json
-```
-
-## Settings
-
-`.config/given-when-then.toml` at the workspace root sets how the report looks
-and when it opens. Every key is optional. The command stops with exit code 2,
-before it lists or runs any test, when the file has an unknown key or a bad
-value.
-
-| Key | Value | Default |
-| --- | --- | --- |
-| `title` | The page title | `"Scenario report"` |
-| `open` | Open `report.html` after the run: `"always"`, `"on-failure"` or `"never"` | `"never"` |
-| `slow` | Mark a case slow when its latest attempt takes this long, such as `"2s"` or `"500ms"` | `"5s"` |
-
-`on-failure` opens the page when a case failed or has no result.
+| Review agent-written tests with a failing and passing run | [Why use Given When Then?](docs/why-given-when-then.md) |
+| Walk through a multi-scenario Rust suite | [RPG walkthrough](docs/rpg.md) |
+| Use `#[feature]`, `#[rule]`, `#[scenario]`, `examples!`, `#[ignore]`, `todo`, and `async fn` | [Writing scenarios](docs/writing-scenarios.md) |
+| Check the 19 built-in matchers, custom matchers, and `.failing()` | [Matchers](docs/matchers.md) |
+| Filter runs, inspect exit codes, rerun one case, compare runs, or set up CI | [Running scenarios and CI](docs/running-and-ci.md) |
+| Configure report settings, statuses, provenance checks, and run files | [HTML report and settings](docs/html-report.md) |
+| Run or render Gleam, Odin, Go, and roblox-ts suites with the shared runner | [Other languages](docs/other-languages.md) |
+| Build, test, and contribute changes to this repository | [Contributing](docs/contributing.md) |
 
 ## Versions
 
@@ -293,7 +170,7 @@ Both crates are published on crates.io at version `0.3.0`:
 [given-when-then](https://crates.io/crates/given-when-then) and
 [cargo-given-when-then](https://crates.io/crates/cargo-given-when-then).
 
-## Licence
+## License
 
 Dual-licensed under [MIT](LICENSE-MIT) or [Apache-2.0](LICENSE-APACHE), at your
 option.
