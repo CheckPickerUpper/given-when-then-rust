@@ -4,73 +4,67 @@
 
 # given-when-then
 
-**Write Given/When/Then scenarios in Rust. Run them as native tests and see the results in an HTML report.**
+**Write Given/When/Then tests in Rust. Open the HTML report to see which step failed and what it received.**
 
 [![GitHub stars](https://img.shields.io/badge/GitHub-Stars-24292f?style=flat-square&logo=github&logoColor=white)](https://github.com/CheckPickerUpper/given-when-then-rust/stargazers)
 [![Rust 2024](https://img.shields.io/badge/Rust-2024-b9472d?style=flat-square&logo=rust&logoColor=white)](Cargo.toml)
 [![MIT or Apache 2.0](https://img.shields.io/badge/License-MIT_OR_Apache--2.0-0f766e?style=flat-square)](#licence)
 
-[Install](#install) · [Try it](#try-it) · [RPG walkthrough](docs/rpg.md) · [HTML report](#html-report) · [Reference](#reference)
+[Try it](#try-it) · [Install the report command](#install) · [RPG walkthrough](docs/rpg.md) · [Reference](#reference)
 
 </div>
 
-## Install
+## A healing potion restores up to 20 HP
 
-Clone the repository and install the Cargo subcommand. The checkout pins
-Rust 1.100.0 through `rust-toolchain.toml`.
+The [potion scenario](tests/rpg_scenarios.rs) runs with two starting values.
+The injured hero goes from 30 to 50 HP. The hero who starts at 95 HP reaches 100.
+
+```rust
+given!("A hero has <starting_hp> HP", {
+    let starting_hp = row.starting_hp;
+});
+when!("The hero drinks a healing potion", {
+    let healed = (starting_hp + POTION_HP).min(MAX_HP);
+});
+then!("The hero has <expected_hp> HP", |check| {
+    check.expect(healed).to_equal(row.expected_hp);
+});
+```
+
+When the potion restores only 10 HP, the report marks **Then** and shows
+**Expected 50** and **Received 40** for the injured hero.
+
+![Potion test failure in the HTML report. The injured hero has 40 HP instead of 50.](assets/rpg-healing-failure.png)
+
+## Try it
+
+Clone the repository and run the RPG tests with Cargo.
 
 ```sh
 git clone https://github.com/CheckPickerUpper/given-when-then-rust.git
 cd given-when-then-rust
+cargo test --test rpg_scenarios
+```
+
+The [RPG walkthrough](docs/rpg.md) shows how to check that a sword hit deals
+8 to 12 damage, that a chest gives exactly two coins, a key and a potion, and
+that a spell fails because the hero is out of mana.
+
+## Install
+
+From the repository directory, install the Cargo command that writes the report.
+
+```sh
 cargo install --locked --path scenario-runner
+cargo given-when-then test --test rpg_scenarios
 ```
 
-## Try it
-
-Run the [checkout example](tests/checkout_scenarios.rs) as native tests. Its
-standard order expects a 1,000¢ discount on a 10,000¢ order.
-
-```sh
-cargo test --test checkout_scenarios
-```
-
-## HTML report
-
-In the checkout example, change the discount from `subtotal_cents / 10`
-to `subtotal_cents * 9 / 100`. Run the standard order and open the printed
-`report.html` path.
-
-```sh
-cargo given-when-then test --test checkout_scenarios -- \
-  scenario_checkout_dmember_udiscount_example_standard_order --exact
-```
-
-Expand **Standard order**. The report shows **Expected 1000** and **Received
-900** under **Then**. **Copy rerun command** selects that one case. Restore
-the original expression to make the example pass.
-
-![Rust checkout report showing expected 1000 and received 900 under Then.](assets/checkout-failure.png)
-
-[See the passing checkout run](assets/checkout-report.png).
+To reproduce the screenshot, open the [potion scenario](tests/rpg_scenarios.rs)
+and replace `POTION_HP` with `10` in the regular potion's **When** step. Run
+the report command again, open the printed `report.html` path, and expand
+**Injured** under **Problems**. Restore the expression to make the test pass.
 
 ## Reference
-
-The [checkout scenario](tests/checkout_scenarios.rs) puts the calculation
-and its check in three native test steps.
-
-```rust
-given!("A member adds items worth <subtotal_cents> cents to their cart", {
-    let subtotal = case.subtotal_cents;
-});
-when!("The member checks out", {
-    let discount = member_discount(subtotal);
-});
-then!("The receipt shows a discount of <expected_discount_cents> cents", |check| {
-    check.expect(discount).to_equal(case.expected_discount_cents);
-});
-```
-
-## Scenario options
 
 Put `scenarios!` in an integration test or a `#[cfg(test)]` module. Each
 declaration generates native Rust tests and a scenario catalog. Run the tests
@@ -78,7 +72,7 @@ directly with `cargo test` or `cargo nextest run`.
 
 Group scenarios under a Feature and use a Rule when several scenarios describe
 the same behavior. Give every scenario a stable dotted `behavior` ID, such as
-`checkout.member_discount`.
+`combat.potion_healing`.
 
 Use `examples!` for named, typed inputs. The example values must work as
 constants and serialize with Serde. The generated tests and the catalog read
@@ -92,6 +86,10 @@ combine options, put `tags` first.
 | `tags = ["payments", "slow"]` | Adds lower snake case tags. Filter cases by tag and status together in the report. |
 | `skip = "Waiting on the store credit API"` | Keeps the steps and ignores their tests. Each case shows the reason in the report. |
 | `todo` | Declares only the scenario sentence. The report lists it as **To do**. |
+
+The [checkout example](tests/checkout_scenarios.rs) tests a member discount.
+Its [failure report](assets/checkout-failure.png) shows the discount falling
+from 1,000¢ to 900¢.
 
 ## Matcher reference
 
@@ -119,8 +117,8 @@ Pass Cargo or nextest flags after `test` or `nextest`. With `test`, put `--`
 before arguments for the test binaries.
 
 ```sh
-cargo given-when-then nextest --test checkout_scenarios -E 'not test(/large_order/)'
-cargo given-when-then test --test checkout_scenarios -- --skip large_order
+cargo given-when-then nextest --test rpg_scenarios -E 'not test(/near_full/)'
+cargo given-when-then test --test rpg_scenarios -- --skip near_full
 ```
 
 The command prints case counts and the HTML report path, and names every
