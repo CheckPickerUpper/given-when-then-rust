@@ -239,7 +239,7 @@ dependencies = [
 
 [[package]]
 name = "cargo-given-when-then"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "base16ct",
  "camino",
@@ -502,7 +502,7 @@ checksum = "1033caf0b349c518623b5396bfb2cf0bddf44f0306d543a250e5743297aafd10"
 
 [[package]]
 name = "given-when-then"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "backtrace",
  "camino",
@@ -519,7 +519,7 @@ dependencies = [
 
 [[package]]
 name = "given-when-then-macros"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "given-when-then-names",
  "proc-macro2",
@@ -529,7 +529,7 @@ dependencies = [
 
 [[package]]
 name = "given-when-then-names"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "serde",
  "thiserror",
@@ -537,7 +537,7 @@ dependencies = [
 
 [[package]]
 name = "given-when-then-report"
-version = "0.2.0"
+version = "0.3.0"
 dependencies = [
  "ansi-to-html",
  "askama",

@@ -1,6 +1,6 @@
 [package]
 name = "given-when-then-report"
-version = "0.2.0"
+version = "0.3.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 description = "Join a run's scenario catalogs and attempts into a report, saved as JSON and drawn as HTML"
@@ -14,8 +14,8 @@ ansi-to-html = "0.2.4"
 askama = { version = "0.16.1", default-features = false, features = ["config", "derive", "std"] }
 camino = { version = "1.2.6", features = ["serde1"] }
 giallo = { version = "0.6.0", features = ["dump"] }
-given-when-then = { path = "..", version = "0.2.0" }
-given-when-then-names = { path = "../scenario-names", version = "0.2.0" }
+given-when-then = { path = "..", version = "0.3.0" }
+given-when-then-names = { path = "../scenario-names", version = "0.3.0" }
 jiff = { version = "1.0.1", default-features = false, features = ["serde", "std"] }
 nextest-metadata = "0.15.0"
 quick-junit = "0.8.0"

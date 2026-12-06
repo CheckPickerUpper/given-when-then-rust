@@ -8,21 +8,38 @@ cargo test -p given-when-then --test rpg_scenarios
 
 ## Write the scenario
 
-`feature!` groups the game’s behavior. `rule!` groups the scenarios about the HP cap. Give each `scenario!` a stable `behavior` ID, such as `combat.potion_healing`. `examples!` generates a native test per named row. Write `<starting_hp>` in a step to show that row’s HP in the report.
+`#[given_when_then::feature("RPG combat")]` marks the `mod` that groups the game's behavior. `#[rule("...")]` marks a child `mod` for scenarios about the HP cap, keeping `MAX_HP`, `POTION_HP`, and `HealingCase` next to the scenarios that use them. Mark each scenario function with `#[scenario(behavior = "...", "Sentence")]` and a stable dotted `behavior` ID, such as `combat.potion_healing`. Take the row by shared reference (`fn potion_healing(row: &HealingCase)`) and put `examples! { ... }` as the first statement to generate a native test per named row. Write `<starting_hp>` in a step to show that row's HP in the report.
 
 The healing scenario uses two rows. The injured hero starts at 30 HP and expects 50. The nearly full hero starts at 95 HP and expects 100. Both run the same steps.
 
 `given!` prepares the hero, `when!` drinks the potion, and `then!` checks the result. An `and!` or `but!` uses the form of the step it follows. In the chest scenario, **And** checks the exact loot after **Then** checks the key. In the healing scenario, **But** adds the 100 HP cap.
 
-Use `tags = ["healing"]` to make a case easy to filter, `skip = "Waiting for the spell engine"` to keep a written case out of the current run, and `todo` to list a behavior you still need to write. For asynchronous game code, enable the `tokio` feature and put `async,` before the scenario sentence.
+Put `tags = ["healing"]` inside `#[scenario(...)]` to filter cases by tag, `#[ignore = "Waiting for the spell engine"]` on the function to keep a written case out of the current run, and `todo` inside `#[scenario(...)]` on an empty function to list a behavior you still need to write. For asynchronous game code, enable the `tokio` feature and write `async fn`.
 
 ```rust
-then!("The hero has <expected_hp> HP", |check| {
-    check.expect(healed).to_equal(row.expected_hp);
-});
-but!("The hero never exceeds 100 HP", |check| {
-    check.expect(healed).to_be_in_range(..=MAX_HP);
-});
+#[scenario(
+    behavior = "combat.potion_healing",
+    tags = ["healing"],
+    "A potion restores up to 20 HP"
+)]
+fn potion_healing(row: &HealingCase) {
+    examples! {
+        injured => HealingCase { starting_hp: 30, expected_hp: 50 },
+        near_full => HealingCase { starting_hp: 95, expected_hp: 100 },
+    }
+    given!("A hero has <starting_hp> HP", {
+        let starting_hp = row.starting_hp;
+    });
+    when!("The hero drinks a healing potion", {
+        let healed = (starting_hp + POTION_HP).min(MAX_HP);
+    });
+    then!("The hero has <expected_hp> HP", |check| {
+        check.expect(healed).to_equal(row.expected_hp);
+    });
+    but!("The hero never exceeds 100 HP", |check| {
+        check.expect(healed).to_be_in_range(..=MAX_HP);
+    });
+}
 ```
 
 ## Keep a known bug visible
@@ -76,4 +93,4 @@ The calls below start with `check.expect(value)` inside **Then**, **And**, or **
 
 Use the named opposite for state checks, such as `to_be_none()`. Where the matcher supports `.not()`, write `check.expect(loot).not().to_contain("cursed relic")`.
 
-When several scenarios use the same game rule, give it a name and its own expected and received values. For example, implement [`Matcher` and `DescribeMatcher`](../src/matchers/mod.rs) for a `CanEquip` check, register `matcher!(CanEquip)` inside `scenarios!`, and call `check.expect(hero).to(CanEquip(item))`. The report’s **Matchers** section lists its name, explanation, and example.
+When several scenarios use the same game rule, give it a name and its own expected and received values. For example, implement [`Matcher` and `DescribeMatcher`](../src/matchers/mod.rs) for a `CanEquip` check, register `matcher!(CanEquip);` inside the `#[feature]` module, and call `check.expect(hero).to(CanEquip(item))`. The report's **Matchers** section lists its name, explanation, and example.

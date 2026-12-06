@@ -35,15 +35,26 @@ The [potion scenario](tests/rpg_scenarios.rs) runs with two starting values.
 The injured hero goes from 30 to 50 HP. The hero who starts at 95 HP reaches 100.
 
 ```rust
-given!("A hero has <starting_hp> HP", {
-    let starting_hp = row.starting_hp;
-});
-when!("The hero drinks a healing potion", {
-    let healed = (starting_hp + POTION_HP).min(MAX_HP);
-});
-then!("The hero has <expected_hp> HP", |check| {
-    check.expect(healed).to_equal(row.expected_hp);
-});
+#[scenario(
+    behavior = "combat.potion_healing",
+    tags = ["healing"],
+    "A potion restores up to 20 HP"
+)]
+fn potion_healing(row: &HealingCase) {
+    examples! {
+        injured => HealingCase { starting_hp: 30, expected_hp: 50 },
+        near_full => HealingCase { starting_hp: 95, expected_hp: 100 },
+    }
+    given!("A hero has <starting_hp> HP", {
+        let starting_hp = row.starting_hp;
+    });
+    when!("The hero drinks a healing potion", {
+        let healed = (starting_hp + POTION_HP).min(MAX_HP);
+    });
+    then!("The hero has <expected_hp> HP", |check| {
+        check.expect(healed).to_equal(row.expected_hp);
+    });
+}
 ```
 
 When the potion restores only 10 HP, the report marks **Then** and shows
@@ -94,7 +105,7 @@ the test pass again.
 
 - **Every matcher owns one job and refuses alternate spellings at compile time.**
   `to_be_empty` checks empty text or collections (`to_have_length(0)` is refused
-  inside `scenarios!`). `to_have_length` counts collection elements, while
+  inside `#[feature]`). `to_have_length` counts collection elements, while
   `to_have_char_count` counts Unicode scalar values in text. `to_be_in_range`
   accepts primitive integers only; `to_approx` handles floating-point comparisons.
 - **Negation exists only where the opposite has no name.** `.not()` compiles on
@@ -108,10 +119,12 @@ the test pass again.
   failure cannot appear in `Given` or `When`. Missing `behavior` IDs,
   non-snake-case tags or row keys, and step placeholders that name a field missing
   from the `examples!` struct all fail compilation.
-- **Scenarios live in Rust, with one source of truth.** `scenarios!` expands to
-  native `#[test]` functions, with no separate `.feature` files or regex step
-  bindings to keep in sync. Typed `examples!` rows feed both the compiled tests
-  and the scenario catalog, so the code and the HTML report read the same values.
+- **Scenarios live in Rust, with one source of truth.** `#[given_when_then::feature("...")]`
+  expands real Rust `mod` and `fn` items into native `#[test]` functions, so
+  `rustfmt`, rust-analyzer, and local helper types work inside scenario modules
+  without separate `.feature` files or regex step bindings. Typed `examples!`
+  rows feed both the compiled tests and the scenario catalog, so the code and
+  the HTML report read the same values.
 - **Every outcome stays distinct in the report.** A `.failing()` check that
   mismatches records the case as **Not yet proven**; once the code is fixed and
   the check starts matching, the run fails as an **Unexpected pass** so you
@@ -124,26 +137,31 @@ the test pass again.
 
 ## Reference
 
-Put `scenarios!` in an integration test or a `#[cfg(test)]` module. Each
-declaration generates native Rust tests and a scenario catalog. Run the tests
-directly with `cargo test` or `cargo nextest run`.
+Put `#[given_when_then::feature("Feature name")]` on an inline `mod` in an
+integration test or a `#[cfg(test)]` module. Pass `crate = path` when the
+`given-when-then` dependency is renamed in `Cargo.toml`, such as
+`#[gwt::feature("Balances", crate = gwt)]`. Each feature module generates
+native Rust tests and a scenario catalog. Run the tests directly with
+`cargo test` or `cargo nextest run`.
 
-Group scenarios under a Feature and use a Rule when several scenarios describe
-the same behavior. Give every scenario a stable dotted `behavior` ID, such as
-`combat.potion_healing`.
+Group scenarios inside a `#[feature]` module, and mark a child `mod` with
+`#[rule("Rule name")]` when several scenarios share one rule or helper types.
+Mark each scenario function with `#[scenario(behavior = "...", "Sentence")]`
+and a stable dotted `behavior` ID, such as `combat.potion_healing`. Normal
+Rust items (`use`, `const`, `struct`, helper functions) stay in place inside
+feature and rule modules.
 
-Use `examples!` for named, typed inputs. The example values must work as
-constants and serialize with Serde. The generated tests and the catalog read
-the same values.
+For parameterized scenarios, take the example row by shared reference
+(`fn name(row: &Case)`) and place `examples! { key => expr, ... }` as the first
+statement in the function. Example values must work as constants and serialize
+with Serde. The generated tests and the catalog read the same values.
 
-Put these options after `behavior` and before the scenario sentence. When you
-combine options, put `tags` first.
-
-| Option | What it does |
+| Syntax | What it does |
 | --- | --- |
-| `tags = ["payments", "slow"]` | Adds lower snake case tags. Filter cases by tag and status together in the report. |
-| `skip = "Waiting on the store credit API"` | Keeps the steps and ignores their tests. Each case shows the reason in the report. |
-| `todo` | Declares only the scenario sentence. The report lists it as **To do**. |
+| `tags = ["payments", "slow"]` inside `#[scenario(...)]` | Adds lower snake case tags. Filter cases by tag and status together in the report. |
+| `#[ignore = "Waiting on the store credit API"]` on `fn` | Keeps the steps and ignores the generated tests. Each case shows the reason in the report. |
+| `async fn` | Runs the scenario on a current-thread Tokio runtime (requires the `tokio` feature). |
+| `todo` inside `#[scenario(...)]` on an empty `fn` | Declares only the scenario sentence. The report lists it as **To do**. |
 
 The [checkout example](tests/checkout_scenarios.rs) tests a member discount.
 Its [failure report](assets/checkout-failure.png) shows the discount falling
@@ -178,10 +196,10 @@ one expected failure in a `Then` step.
 | `to_panic()` | A zero-argument closure panics by unwinding. | Yes |
 | `to_satisfy(description, predicate)` | A one-use predicate holds over `&Received`; failures show `description` as the expected value. | Yes |
 
-### Compile-time spelling rules in `scenarios!`
+### Compile-time spelling rules in `#[feature]`
 
-Inside `scenarios!`, the macro rejects redundant forms and points to the specific
-matcher:
+Inside a `#[feature]` module, the macro rejects redundant forms and points to
+the specific matcher:
 
 - Use `to_be_empty()` instead of `to_have_length(0)` or `to_have_char_count(0)`.
 - Use `to_be_true()` or `to_be_false()` instead of `to_equal(true)` or `to_equal(false)`.
@@ -189,14 +207,14 @@ matcher:
   `items.contains(&x)` or `text.starts_with("a")`) into `to_be_true()`, even
   when stored in a local `let` binding. Values from an `examples!` row remain
   valid arguments to `to_have_length` and `to_equal`, and helper functions
-  outside `scenarios!` can still return a `bool`.
+  outside `#[feature]` can still return a `bool`.
 
 ### Custom matchers
 
 Implement `DescribeMatcher` and `Matcher<Received>` for domain assertions you
 reuse across scenarios, call them with `expect(received).to(MyMatcher)`, and
-register `matcher!(MyMatcher);` inside `scenarios!` so their description appears
-in the HTML report's matcher reference.
+register `matcher!(MyMatcher);` inside the `#[feature]` module so its
+description appears in the HTML report's matcher reference.
 
 ## Run the tests and write the report
 
@@ -271,7 +289,7 @@ value.
 
 ## Versions
 
-Both crates are published on crates.io at version `0.2.0`:
+Both crates are published on crates.io at version `0.3.0`:
 [given-when-then](https://crates.io/crates/given-when-then) and
 [cargo-given-when-then](https://crates.io/crates/cargo-given-when-then).
 
