@@ -271,7 +271,7 @@ value.
 
 ## Versions
 
-Both crates are published on crates.io at version `0.1.0`:
+Both crates are published on crates.io at version `0.2.0`:
 [given-when-then](https://crates.io/crates/given-when-then) and
 [cargo-given-when-then](https://crates.io/crates/cargo-given-when-then).
 

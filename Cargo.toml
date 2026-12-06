@@ -1,6 +1,6 @@
 [package]
 name = "given-when-then"
-version = "0.1.0"
+version = "0.2.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 description = "Rust scenarios that generate native tests and a readable catalog"
@@ -19,8 +19,8 @@ tokio = ["dep:tokio"]
 [dependencies]
 backtrace = "0.3.77"
 camino = { version = "1.2.6", features = ["serde1"] }
-given-when-then-macros = { path = "scenario-macros", version = "0.1.0" }
-given-when-then-names = { path = "scenario-names", version = "0.1.0" }
+given-when-then-macros = { path = "scenario-macros", version = "0.2.0" }
+given-when-then-names = { path = "scenario-names", version = "0.2.0" }
 jiff = { version = "1.0.1", default-features = false, features = ["serde", "std"] }
 serde = { version = "1.0", features = ["derive"] }
 serde_json = { version = "1.0", features = ["arbitrary_precision", "preserve_order"] }
