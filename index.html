@@ -1,0 +1,2611 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Scenario report</title>
+  <style>:root {
+  color-scheme: light dark;
+  --page: #f6f6f6;
+  --paper: #ffffff;
+  --ink: #171717;
+  --muted: #595959;
+  --line: #d9d9d9;
+  --hover: #f0f0f0;
+  --caution-bg: #f8efd9;
+  --caution-ink: #714414;
+  --error-bg: #fae9ec;
+  --error-ink: #8b2438;
+  --pass: #1a7f37;
+  --fail: var(--error-ink);
+  --warn: #9a5500;
+  --unknown: var(--caution-ink);
+  --output-bg: #ffffff;
+  --code-bg: #eef2f6;
+  --code-border: #d0d7de;
+  --code-ink: #0550ae;
+  --report-ansi-black: #000000;
+  --report-ansi-red: #b42318;
+  --report-ansi-green: #1a7f37;
+  --report-ansi-yellow: #8a5900;
+  --report-ansi-blue: #0550ae;
+  --report-ansi-magenta: #8250df;
+  --report-ansi-cyan: #0a6c74;
+  --report-ansi-white: #6e7781;
+  --report-ansi-bright-black: #57606a;
+  --report-ansi-bright-red: #a40e26;
+  --report-ansi-bright-green: #116329;
+  --report-ansi-bright-yellow: #704d00;
+  --report-ansi-bright-blue: #0969da;
+  --report-ansi-bright-magenta: #6639ba;
+  --report-ansi-bright-cyan: #055f65;
+  --report-ansi-bright-white: #767676;
+  --space-1: 0.375rem;
+  --space-2: 0.75rem;
+  --space-3: 1.125rem;
+  --space-4: 1.5rem;
+  --space-5: 2.5rem;
+  font: 1rem/1.5 system-ui, sans-serif;
+  background: var(--page);
+  color: var(--ink);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --page: #141414;
+    --paper: #1e1e1e;
+    --ink: #f0f0f0;
+    --muted: #b5b5b5;
+    --line: #3b3b3b;
+    --hover: #2a2a2a;
+    --caution-bg: #382b1c;
+    --caution-ink: #f0cb91;
+    --error-bg: #392326;
+    --error-ink: #ffbbc3;
+    --pass: #4ac26b;
+    --warn: #eab354;
+    --output-bg: #000000;
+    --code-bg: #262c36;
+    --code-border: #3d444d;
+    --code-ink: #79c0ff;
+    --report-ansi-black: #767676;
+    --report-ansi-red: #ff7b72;
+    --report-ansi-green: #7ee787;
+    --report-ansi-yellow: #f2cc60;
+    --report-ansi-blue: #79c0ff;
+    --report-ansi-magenta: #d2a8ff;
+    --report-ansi-cyan: #76e3ea;
+    --report-ansi-white: #e6edf3;
+    --report-ansi-bright-black: #8b949e;
+    --report-ansi-bright-red: #ffa198;
+    --report-ansi-bright-green: #aff5b4;
+    --report-ansi-bright-yellow: #f8e3a1;
+    --report-ansi-bright-blue: #a5d6ff;
+    --report-ansi-bright-magenta: #e2c5ff;
+    --report-ansi-bright-cyan: #a5eef3;
+    --report-ansi-bright-white: #ffffff;
+  }
+}
+
+* { box-sizing: border-box; }
+body { margin: 0; }
+h1, h2, h3, h4, p, ul, ol, dl, dd, pre { margin: 0; }
+
+main {
+  max-inline-size: 60rem;
+  margin-inline: auto;
+  padding: var(--space-2) clamp(0.75rem, 3vw, 3rem) var(--space-5);
+  overflow-wrap: anywhere;
+}
+
+[hidden] { display: none !important; }
+
+code, pre { font-family: ui-monospace, monospace; }
+code { font-size: 0.875em; }
+
+.visually-hidden {
+  position: absolute;
+  inline-size: 1px;
+  block-size: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+/* Each status sets its colour and its mark; the mark's text is empty, so a screen reader reads
+   the visually hidden status name beside it. */
+[data-status="Failed"] { --status: var(--fail); }
+[data-status="Unexpected pass"] { --status: var(--fail); }
+[data-status="Incomplete"] { --status: var(--unknown); }
+[data-status="Not yet proven"] { --status: var(--warn); --status-bg: var(--caution-bg); }
+[data-status="Passed"] { --status: var(--pass); }
+[data-status="Not run"] { --status: var(--muted); }
+[data-status="To do"] { --status: var(--muted); }
+
+.mark {
+  display: inline-block;
+  flex: none;
+  inline-size: 1.25rem;
+  color: var(--status, var(--muted));
+  font-weight: 700;
+}
+.result .mark { inline-size: auto; margin-inline-end: 0.375rem; }
+[data-status="Failed"] .mark::before { content: "✕" / ""; }
+[data-status="Unexpected pass"] .mark::before { content: "!" / ""; }
+[data-status="Incomplete"] .mark::before { content: "?" / ""; }
+[data-status="Not yet proven"] .mark::before { content: "◇" / ""; }
+[data-status="Passed"] .mark::before { content: "✓" / ""; }
+[data-status="Not run"] .mark::before { content: "○" / ""; }
+[data-status="To do"] .mark::before { content: "✎" / ""; }
+
+main > h1 {
+  font-size: 0.75rem;
+  font-weight: 600;
+  line-height: 1.25;
+  color: var(--muted);
+  margin-block-end: 0.125rem;
+}
+
+.run-overview { padding-block: var(--space-1) var(--space-2); }
+.run-overview h1 {
+  margin-block-end: var(--space-1);
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+  line-height: 1.25;
+}
+.run-overview .result {
+  font-size: 1.25rem;
+  font-weight: 700;
+  line-height: 1.25;
+  font-variant-numeric: tabular-nums;
+}
+.run-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 0.125rem var(--space-2);
+  margin-block-start: var(--space-1);
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-variant-numeric: tabular-nums;
+}
+.run-line strong { font-weight: 650; color: var(--ink); }
+.run-warnings {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-block-start: var(--space-2);
+  padding: 0;
+  list-style: none;
+  font-size: 0.8125rem;
+}
+.run-warnings li {
+  padding: 0.125rem var(--space-1);
+  border-radius: 0.25rem;
+  background: var(--caution-bg);
+  color: var(--caution-ink);
+}
+
+.report-header {
+  position: sticky;
+  inset-block-start: 0;
+  z-index: 2;
+  display: grid;
+  row-gap: var(--space-1);
+  padding-block: var(--space-1);
+  border-block-end: 1px solid var(--line);
+  background: var(--page);
+}
+.report-controls {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.case-search-field {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-inline-size: 0;
+}
+.case-search-field label {
+  flex: none;
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.problem-position {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+.problem-position:empty { display: none; }
+.case-selection-count {
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  overflow-wrap: anywhere;
+}
+.header-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+.problem-navigation {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-1);
+}
+.filter-bar {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  row-gap: var(--space-1);
+  min-inline-size: 0;
+  padding-block-start: var(--space-1);
+  border-block-start: 1px solid var(--line);
+}
+.counts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+.filter-controls,
+.filter-options {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+  min-inline-size: 0;
+}
+.filter-options label {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-block-size: 2.75rem;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.filter-options input:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.tag-select-field {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  max-inline-size: 100%;
+  min-inline-size: 0;
+}
+.filter-label {
+  flex: none;
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+.tag-select {
+  min-inline-size: 0;
+  max-inline-size: 100%;
+  min-block-size: 2rem;
+  padding: 0.25rem 0.625rem;
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+}
+.tag-select:hover { background: var(--hover); }
+.tag-select:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.count,
+.clear-filters,
+.clear-search,
+.clear-status-filter,
+.filters-toggle,
+.problem-navigation button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-block-size: 2rem;
+  padding-inline: 0.625rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.8125rem;
+  cursor: pointer;
+  white-space: nowrap;
+}
+.count:hover,
+.clear-filters:hover,
+.clear-search:hover,
+.clear-status-filter:hover,
+.filters-toggle:hover,
+.problem-navigation button:hover { background: var(--hover); }
+.count:focus-visible,
+.clear-filters:focus-visible,
+.clear-search:focus-visible,
+.clear-status-filter:focus-visible,
+.filters-toggle:focus-visible,
+.problem-navigation button:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.problem-navigation button:disabled { color: var(--muted); cursor: default; }
+.count[aria-pressed="true"],
+.filters-toggle[aria-expanded="true"],
+.filters-toggle[data-active] { border-color: var(--ink); font-weight: 650; }
+#case-search {
+  inline-size: 100%;
+  min-inline-size: 0;
+  min-block-size: 2.5rem;
+  padding: 0.375rem 0.625rem;
+  border: 1px solid var(--muted);
+  border-radius: 0.375rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+}
+#case-search::placeholder { color: var(--muted); }
+#case-search:focus-visible { outline: 2px solid var(--ink); outline-offset: 1px; }
+.tag {
+  margin-inline-start: 0.375rem;
+  padding-inline: 0.375rem;
+  border: 1px solid var(--line);
+  border-radius: 999px;
+  color: var(--muted);
+  font-size: 0.75rem;
+  font-weight: 400;
+}
+.run-note {
+  margin-block-start: var(--space-2);
+  padding: var(--space-3) var(--space-4);
+  border-radius: 0.375rem;
+  background: var(--caution-bg);
+  color: var(--caution-ink);
+}
+.run-note > details > summary { font-weight: 600; }
+
+.problems,
+.all-cases { margin-block-start: var(--space-3); }
+.problems + .all-cases { margin-block-start: var(--space-5); }
+.case-section-heading {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 0 var(--space-2);
+}
+.case-section-heading h2 {
+  font-size: 1.25rem;
+  line-height: 1.25;
+}
+.case-section-heading a {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  color: var(--code-ink);
+  font-size: 0.875rem;
+  text-underline-offset: 0.15em;
+}
+.case-section-heading a:active {
+  color: var(--ink);
+  text-decoration-thickness: 0.14em;
+}
+.run-report :is(summary, a, button, select, .case-section-heading h2) {
+  scroll-margin-block-start: calc(var(--sticky-height, 0px) + var(--space-2));
+}
+.case-section-heading :focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.problem-count,
+.matching-problem-count {
+  margin-block-end: var(--space-2);
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+.problem-group + .problem-group { margin-block-start: var(--space-3); }
+.path { color: var(--muted); font-size: 0.75rem; line-height: 1.3; margin-block-end: 0.25rem; }
+.problem-group-heading {
+  margin: 0;
+  font-size: 0.875rem;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.problem-group-count { font-weight: 400; color: var(--muted); }
+.problem-scenario {
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--paper);
+}
+.problem-scenario > summary {
+  align-items: center;
+  min-block-size: 2.75rem;
+  padding-inline: 0.625rem;
+}
+.problem-scenario-cases {
+  padding: var(--space-1) 0.625rem 0.625rem;
+}
+.problem {
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--paper);
+  scroll-margin-top: calc(var(--sticky-height, 0px) + var(--space-2));
+}
+.problem + .problem { margin-block-start: var(--space-1); }
+.problem[open] { border-color: var(--status, var(--line)); }
+.problem[aria-current="true"] { box-shadow: inset 3px 0 0 var(--status, var(--fail)); }
+.problem-summary {
+  display: flex;
+  align-items: baseline;
+  column-gap: var(--space-1);
+  min-block-size: 2.5rem;
+  padding: 0.5rem 0.625rem;
+  border-radius: 0.375rem;
+  cursor: pointer;
+}
+.problem-summary-text {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  column-gap: 0.5rem;
+  row-gap: 0.125rem;
+  flex: 1 1 auto;
+  min-inline-size: 0;
+}
+.case-breadcrumb {
+  display: none;
+  flex-basis: 100%;
+  grid-column: 1 / -1;
+  color: var(--muted);
+  font-size: 0.75rem;
+  overflow-wrap: anywhere;
+}
+.problem[aria-current="true"] > summary .case-breadcrumb,
+.case:has(> .case-anchor:target) > summary .case-breadcrumb { display: block; }
+.problem-title {
+  font-size: 0.9375rem;
+  font-weight: 650;
+  line-height: 1.3;
+  overflow-wrap: anywhere;
+}
+.row-note {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.snippet-expected { color: var(--pass); font-weight: 600; }
+.snippet-received { color: var(--fail); font-weight: 600; }
+.snippet-value { color: var(--ink); }
+.problem > .case-body {
+  padding: var(--space-2);
+  border-block-start: 1px solid var(--line);
+}
+.problem-case-link { display: inline-block; padding: var(--space-1) var(--space-2); }
+.example-values { color: var(--muted); font-size: 0.8125rem; }
+
+.step-label { font-variant: small-caps; font-weight: 650; color: var(--muted); }
+.step-stack { margin: 0; padding: 0; list-style: none; }
+.step-stack > li { padding-block: 0.2rem; }
+.step-line { display: flex; align-items: baseline; column-gap: var(--space-1); overflow-wrap: anywhere; }
+.step-line .step-label { flex: none; }
+.step-mark { flex: none; inline-size: 1.25rem; font-weight: 700; }
+.step-stack > [data-state="failed"] > .step-line,
+.step-stack > [data-state="unexpected-pass"] > .step-line,
+.step-stack > [data-state="not-yet-proven"] > .step-line { font-weight: 500; }
+.step-stack > [data-state="failed"] > .step-line .step-mark,
+.step-stack > [data-state="unexpected-pass"] > .step-line .step-mark { color: var(--fail); }
+.step-stack > [data-state="not-yet-proven"] > .step-line .step-mark { color: var(--warn); }
+.step-stack > [data-state="passed"] > .step-line .step-mark { color: var(--pass); }
+.step-stack > [data-state="not-run"] > .step-line .step-mark { color: var(--muted); }
+.step-stack > [data-state="no-result"] > .step-line .step-mark { color: var(--unknown); }
+.step-evidence {
+  margin-block-start: var(--space-1);
+  padding-inline-start: calc(1.25rem + var(--space-1));
+  padding-block-end: var(--space-1);
+}
+.step-evidence > :first-child { margin-block-start: 0; }
+/* A step after the failure has no mark, so its line starts where the marks end. */
+.step-stack > [data-state="not-reached"] { padding-inline-start: calc(1.25rem + var(--space-1)); color: var(--muted); }
+.not-reached { flex: none; margin-inline-start: auto; font-size: 0.8125rem; }
+.reason { margin-block-start: 0.25rem; color: var(--muted); font-size: 0.875rem; }
+.panic-message {
+  margin: var(--space-1) 0 0;
+  padding: var(--space-2);
+  border-radius: 0.375rem;
+  background: var(--error-bg);
+  color: var(--error-ink);
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.unexpected-pass-note {
+  margin: var(--space-1) 0;
+  padding: var(--space-2);
+  border-radius: 0.375rem;
+  background: var(--error-bg);
+  color: var(--error-ink);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.expectation,
+.assertion { margin-block-start: var(--space-1); }
+.assertion-header { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8125rem; }
+.assertion mark,
+.word-diff mark { background: var(--line); color: inherit; border-radius: 0.125rem; }
+.expectation-call { color: var(--muted); font-size: 0.8125rem; }
+.comparison-values > div { display: grid; grid-template-columns: 5.5rem minmax(0, 1fr); gap: var(--space-2); }
+.comparison-values pre,
+.expectation-diff { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 0.8125rem; }
+.expected,
+.expected dt { color: var(--pass); }
+.received,
+.received dt { color: var(--fail); }
+.diff-legend { display: flex; flex-wrap: wrap; gap: var(--space-2); margin-block: var(--space-1); font-size: 0.8125rem; }
+.code-frame { margin-block-start: var(--space-1); }
+.frame-file { color: var(--muted); font-size: 0.8125rem; }
+.code-frame pre,
+.command pre,
+.matcher-reference pre {
+  margin-block-start: 0.25rem;
+  padding-block: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  font-size: 0.8125rem;
+  overflow-x: auto;
+  overflow-wrap: normal;
+}
+.command pre { margin-block-start: 0; padding-inline: var(--space-2); }
+.matcher-reference pre {
+  padding-inline: var(--space-2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.matcher-reference [id] {
+  scroll-margin-top: calc(var(--sticky-height, 0px) + var(--space-2));
+}
+.matcher-link,
+.run-output-link {
+  display: inline-flex;
+  align-items: center;
+  min-block-size: 2.75rem;
+  min-inline-size: 2.75rem;
+  max-inline-size: 100%;
+  overflow-wrap: anywhere;
+}
+.rerun { margin-block: var(--space-2) var(--space-1); }
+.rerun-text { scroll-margin-top: calc(var(--sticky-height, 0px) + var(--space-2)); }
+.run-report .case { position: relative; }
+.case-anchor {
+  position: absolute;
+  inset-block-start: 0;
+  inset-inline-start: 0;
+  scroll-margin-block-start: calc(var(--sticky-height, 0px) + var(--space-2));
+}
+.case-share { margin-block-start: var(--space-2); }
+.case-link-text { white-space: pre-wrap; overflow-wrap: anywhere; }
+:is(.copy-command, .copy-case-link) {
+  min-block-size: 2.75rem;
+  min-inline-size: 4.5rem;
+  margin-block-start: 0.25rem;
+  padding-inline: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--paper);
+  color: var(--ink);
+  font: inherit;
+  font-size: 0.875rem;
+  cursor: pointer;
+}
+:is(.copy-command, .copy-case-link):hover { background: var(--hover); }
+:is(.copy-command, .copy-case-link):focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.code-frame .giallo-l {
+  display: inline-block;
+  min-inline-size: 100%;
+  padding-inline: var(--space-2);
+}
+/* Only the marked source line has an inline background style. */
+.code-frame .giallo-l[style] { box-shadow: inset 3px 0 0 var(--status, var(--fail)); }
+.code-frame .giallo-ln,
+.code-frame .giallo-caret-gutter {
+  display: inline-block;
+  min-inline-size: calc(var(--frame-line-number-width, 3) * 1ch);
+  margin-inline-end: var(--space-2);
+  text-align: end;
+  user-select: none;
+}
+.giallo-caret {
+  display: inline-block;
+  min-inline-size: 100%;
+  padding-inline: var(--space-2);
+  color: var(--status, var(--fail));
+  font-weight: 700;
+}
+.frame-gap { margin-block-start: var(--space-1); color: var(--muted); font-size: 0.8125rem; }
+.test-output {
+  margin: 0.25rem 0 0;
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--output-bg);
+  font-size: 0.8125rem;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.output-gap { margin-block-start: var(--space-2); color: var(--muted); font-size: 0.8125rem; }
+
+.failure-source,
+.case-details { margin-block-start: var(--space-2); }
+.failure-source > summary,
+.case-details > summary {
+  display: inline-flex;
+  margin-inline-start: calc(-1 * var(--space-1));
+  color: var(--muted);
+  font-size: 0.875rem;
+  font-weight: 600;
+}
+.failure-source > summary::after,
+.case-details > summary::after { margin-inline-start: var(--space-1); }
+.callback-frames {
+  margin-block-start: var(--space-1);
+  padding-inline-start: 1.5rem;
+  overflow-wrap: anywhere;
+}
+.callback-frames li + li { margin-block-start: var(--space-1); }
+.case-details[open] {
+  padding: var(--space-1) var(--space-2) var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--paper);
+}
+.case-details[open] > summary {
+  display: flex;
+  margin-block-end: var(--space-1);
+  padding: 0.25rem var(--space-1);
+  margin-inline: calc(-1 * var(--space-1));
+}
+.run-report :is(button:enabled, summary):active {
+  background: color-mix(in srgb, var(--ink) 18%, var(--paper));
+}
+.case-details dl.values > div {
+  grid-template-columns: minmax(6.5rem, 8.5rem) minmax(0, 1fr);
+}
+.case-details > .rerun { margin-block: var(--space-2) 0; }
+
+.feature {
+  margin-block-start: var(--space-5);
+  padding-block-start: var(--space-3);
+  border-block-start: 1px solid var(--line);
+}
+.all-cases > .feature:first-of-type {
+  margin-block-start: var(--space-1);
+  padding-block-start: 0;
+  border-block-start: 0;
+}
+.feature > .group > summary h3 { font-size: 1.125rem; font-weight: 650; }
+.rule { margin-block-start: var(--space-3); }
+.rule > .group > summary h4 { font-size: 0.9375rem; font-weight: 600; }
+.group-counts { color: var(--muted); font-size: 0.8125rem; font-weight: 400; }
+.rule-body {
+  margin-block-start: var(--space-1);
+  padding-inline-start: var(--space-2);
+  border-inline-start: 2px solid var(--line);
+}
+.empty,
+.no-match { padding-block: var(--space-3); color: var(--muted); }
+.no-match-message { overflow-wrap: anywhere; }
+.no-match-actions { display: flex; flex-wrap: wrap; gap: var(--space-1); margin-block-start: var(--space-1); }
+.empty-report {
+  padding: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--paper);
+}
+.empty-report p + p { margin-block-start: var(--space-1); color: var(--muted); }
+
+.scenario-heading {
+  margin: 0;
+  font-size: 0.9375rem;
+  font-weight: 650;
+  overflow-wrap: anywhere;
+}
+.scenario-group { margin-block-start: var(--space-2); }
+.examples { margin: 0; padding: 0; list-style: none; }
+
+details { margin-block-start: 0; }
+summary {
+  display: flex;
+  align-items: baseline;
+  column-gap: var(--space-1);
+  padding: var(--space-1);
+  border-radius: 0.25rem;
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker { display: none; }
+summary:hover { background: var(--hover); }
+summary:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+
+summary::after {
+  content: "›" / "";
+  margin-inline-start: auto;
+  color: var(--muted);
+  font-size: 1.25rem;
+  line-height: 1;
+}
+details[open] > summary::after { transform: rotate(90deg); }
+
+.row {
+  display: flex;
+  column-gap: var(--space-1);
+  align-items: baseline;
+  min-block-size: 2rem;
+  font-size: 0.9375rem;
+}
+.row-text { display: grid; flex: 1 1 auto; min-inline-size: 0; }
+.row .duration { margin-inline-start: auto; }
+.row-heading, .row-title { overflow-wrap: anywhere; }
+.duration {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+  text-align: end;
+  white-space: nowrap;
+}
+.duration.slow { color: var(--caution-ink); }
+.case-body {
+  padding-block: var(--space-2);
+  padding-inline: var(--space-1);
+  padding-inline-start: calc(1.25rem + 2 * var(--space-1));
+  scroll-margin-top: calc(var(--sticky-height, 0px) + var(--space-2));
+}
+
+dt { color: var(--muted); }
+dl.values dt {
+  font-size: 0.8125rem;
+  font-weight: 600;
+}
+dl.values > div {
+  display: grid;
+  grid-template-columns: minmax(7rem, 13rem) minmax(0, 1fr);
+  align-items: baseline;
+  column-gap: var(--space-2);
+  padding-block: 0.25rem;
+}
+dl.values dd > code,
+.git-status {
+  display: inline-block;
+  max-inline-size: 100%;
+  padding: 0.1rem 0.4rem;
+  border: 1px solid var(--code-border);
+  border-radius: 0.25rem;
+  background: var(--code-bg);
+  color: var(--code-ink);
+  overflow-wrap: anywhere;
+}
+.values { font-variant-numeric: tabular-nums; }
+
+.attempts { margin-block-start: var(--space-2); padding: 0; list-style: none; }
+.attempts > li + li { margin-block-start: var(--space-2); }
+.attempt { font-size: 0.875rem; overflow-wrap: anywhere; }
+.attempt-outcome { font-weight: 650; }
+.attempt-case { font-size: 0.875rem; overflow-wrap: anywhere; }
+.attempt-details > summary { font-size: 0.875rem; font-weight: 600; }
+.attempt-details > :not(summary) { margin-inline-start: var(--space-1); }
+
+.evidence-list { margin-block: var(--space-2) 0; padding-inline-start: var(--space-4); }
+.evidence-list li + li { margin-block-start: var(--space-2); }
+
+.run-details { margin-block-start: var(--space-5); border-block: 1px solid var(--line); }
+.run-details > summary {
+  min-block-size: 3rem;
+  padding: var(--space-2) var(--space-1);
+  color: var(--muted);
+  font-weight: 600;
+}
+.run-details > .values,
+.run-details > .case-evidence { padding-inline: var(--space-1); }
+.go-package > h3 {
+  margin-block: 0 var(--space-1);
+  font-size: 0.875rem;
+  overflow-wrap: anywhere;
+}
+.git-status { margin: 0; white-space: pre-wrap; }
+.case-evidence {
+  border-block-start: 1px solid var(--line);
+  padding-block: var(--space-2);
+}
+
+@media (max-width: 45rem) {
+  .report-controls { grid-template-columns: minmax(0, 1fr); }
+}
+
+@media (max-height: 30rem) {
+  .report-header { position: static; }
+}
+
+@media (max-width: 30rem), (any-pointer: coarse) {
+  .run-report :is(button, summary, .tag-select),
+  .run-report #case-search,
+  .comparison-page .output-stream > summary {
+    min-block-size: 2.75rem;
+    min-inline-size: 2.75rem;
+  }
+  .run-report :is(.failure-source > summary, .case-details > summary),
+  .comparison-page .output-stream > summary { align-items: center; }
+}
+
+@media (max-width: 30rem) {
+  main { padding-block: var(--space-1) var(--space-4); }
+  .report-header { row-gap: 0.25rem; padding-block: 0.25rem; }
+  .problem-position { font-size: 0.75rem; line-height: 1.25; }
+  .header-actions,
+  .problem-navigation { gap: 0.25rem; }
+  .filters-toggle,
+  .problem-navigation button {
+    min-block-size: 2.75rem;
+    padding-inline: 0.5rem;
+    font-size: 0.8125rem;
+  }
+  #case-search { min-block-size: 2.75rem; }
+  .problem-summary { min-block-size: 2.75rem; }
+  .problem > .case-body { padding: var(--space-2) 0.625rem; }
+  .case-body { padding-inline: var(--space-1); }
+  .step-evidence { padding-inline-start: 0; }
+  .case-details[open] { padding: var(--space-1) 0.625rem var(--space-2); }
+  .feature { margin-block-start: var(--space-4); }
+  .rule-body { padding-inline-start: var(--space-1); }
+  .examples { padding-inline-start: 0; }
+  .run-note { padding: var(--space-3) var(--space-2); }
+  dl.values > div,
+  .case-details dl.values > div { grid-template-columns: minmax(0, 1fr); row-gap: 0.15rem; padding-block: 0.3rem; }
+  .row,
+  .attempt-details > summary,
+  .count,
+  .tag-select,
+  .clear-filters,
+  .clear-search,
+  .clear-status-filter { min-block-size: 2.75rem; }
+}.row > .row-text {
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: baseline;
+  column-gap: var(--space-2);
+  row-gap: 0.125rem;
+}
+.row > .row-text > .row-note { grid-column: 1 / -1; }
+.row > .row-text > .row-note > [aria-hidden] { display: none; }
+.row .duration.slow { font-weight: 650; }
+.snippet-part { display: inline-block; max-inline-size: 100%; }
+.problem-snippet code { white-space: pre-wrap; }
+
+.step-stack > [data-state="failed"] {
+  margin-block: var(--space-1);
+  padding: var(--space-2);
+  border-inline-start: 3px solid var(--fail);
+  border-radius: 0.375rem;
+  background: var(--page);
+}
+.step-stack > [data-state="failed"] > .step-line { color: var(--error-ink); font-weight: 650; }
+.failing-attempt,
+.failure-position-file {
+  color: var(--muted);
+  font-size: 0.8125rem;
+  overflow-wrap: anywhere;
+}
+.failing-attempt {
+  margin-block-end: 0.25rem;
+  padding-inline-start: calc(1.25rem + var(--space-1));
+  font-weight: 600;
+}
+.failure-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: var(--space-1) var(--space-2);
+  margin-block: var(--space-1) var(--space-2);
+}
+.failure-tools > .rerun,
+.failure-tools > .failure-source { min-inline-size: 0; max-inline-size: 100%; margin: 0; }
+.failure-tools > .failure-source[open] { flex-basis: 100%; }
+.failure-tools .copy-command { margin: 0; }
+.failure-tools .failure-source > summary {
+  min-block-size: 2.75rem;
+  align-items: center;
+  margin-inline: 0;
+  padding-inline: var(--space-2);
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--paper);
+  color: var(--ink);
+}
+.failure-tools .failure-source > summary:hover { background: var(--hover); }
+.example-values { margin-block: var(--space-1); }
+.attempt-history,
+.output-stream { margin-block-start: var(--space-2); }
+.attempt-history > summary,
+.output-stream > summary { font-size: 0.875rem; font-weight: 600; }
+.output-stream {
+  border: 1px solid var(--line);
+  border-radius: 0.375rem;
+  background: var(--paper);
+}
+.output-stream .test-output { margin: 0; border: 0; border-block-start: 1px solid var(--line); }
+.output-stream .output-gap { margin: var(--space-1) var(--space-2); }
+
+.expectation-diff { white-space: normal; }
+.diff-line { display: grid; grid-template-columns: 2ch minmax(0, 1fr); }
+.diff-value { white-space: pre-wrap; overflow-wrap: anywhere; }
+.line-ending-note { color: var(--muted); }
+.expectation-diff > .line-ending-note { display: block; padding-inline-start: 2ch; font-size: inherit; }
+
+.frame-scroll { position: relative; min-inline-size: 0; }
+.frame-scroll[data-more-code]::after {
+  position: absolute;
+  inset-block: 1px;
+  inset-inline-end: 1px;
+  display: grid;
+  place-items: center;
+  inline-size: 1.125rem;
+  border-inline-start: 1px solid var(--line);
+  border-radius: 0 0.375rem 0.375rem 0;
+  background: var(--paper);
+  color: var(--muted);
+  content: "›" / "";
+  pointer-events: none;
+}
+.code-frame pre:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.code-frame pre > code {
+  display: block;
+  inline-size: max-content;
+  min-inline-size: 100%;
+  background: inherit;
+}
+.code-frame :is(.giallo-l, .giallo-caret) { padding-inline-start: 0; background: inherit; }
+.code-frame :is(.giallo-ln, .giallo-caret-gutter) {
+  position: sticky;
+  inset-inline-start: 0;
+  z-index: 1;
+  min-inline-size: calc(var(--frame-line-number-width, 3) * 1ch + 2 * var(--space-2));
+  margin-inline-end: 0;
+  padding-inline: var(--space-2);
+  background: inherit;
+  box-shadow: 1px 0 var(--line);
+}
+.giallo-caret-target { display: inline-block; }
+
+@media (max-width: 30rem) {
+  .case[open] {
+    margin-block: var(--space-1);
+    border: 1px solid var(--line);
+    border-radius: 0.375rem;
+    background: var(--paper);
+  }
+  .case[open] > summary { border-block-end: 1px solid var(--line); }
+  .case[data-status="Failed"][open] { border-color: var(--status); }
+  .failing-attempt { padding-inline-start: 0; }
+}</style>
+  <noscript><style>
+    .report-header { position: static; }
+    .report-header, .copy-command, .case-share { display: none; }
+    .rerun-text[hidden] { display: block !important; }
+  </style></noscript>
+</head>
+<body class="run-report">
+  <main>
+    <header class="run-overview">
+      <h1>Scenario report</h1>
+      <p class="result" data-status="Failed"><span class="mark" aria-hidden="true"></span>1 failed · 1 not yet proven · 7 passed · 1 not run · 1 to do</p>
+      <p class="run-line">
+        <strong>given-when-then</strong>
+        <time class="run-start" datetime="2026-12-06T17:31:23.483561474Z">Dec 6, 2026, 5:31:23 pm UTC</time>
+        <span>commit d40f228</span>
+      </p>
+    </header>
+    <header class="report-header">
+      <div class="report-controls">
+        <div class="case-search-field">
+          <label for="case-search">Search cases</label>
+          <input id="case-search" type="search" placeholder="Scenarios, steps, examples, tags">
+        </div>
+        <div class="header-actions">
+          <nav class="problem-navigation" aria-label="Problems">
+            <button type="button" class="problem-previous" aria-label="Previous problem">Previous</button>
+            <button type="button" class="problem-next" aria-label="Next problem">Next</button>
+          </nav>
+          <button type="button" class="filters-toggle" aria-expanded="false" aria-controls="report-filters">Filters</button>
+          <span class="problem-position" aria-live="polite" aria-atomic="true"></span>
+        </div>
+        <p class="case-selection-count" role="status" aria-atomic="true"></p>
+      </div>
+      <div id="report-filters" class="filter-bar" hidden>
+        <div class="counts" role="group" aria-label="Filter by status">
+          <button type="button" class="count" data-status="Failed" aria-pressed="false"><span class="mark" aria-hidden="true"></span>1 failed</button>
+          <button type="button" class="count" data-status="Not yet proven" aria-pressed="false"><span class="mark" aria-hidden="true"></span>1 not yet proven</button>
+          <button type="button" class="count" data-status="Passed" aria-pressed="false"><span class="mark" aria-hidden="true"></span>7 passed</button>
+          <button type="button" class="count" data-status="Not run" aria-pressed="false"><span class="mark" aria-hidden="true"></span>1 not run</button>
+          <button type="button" class="count" data-status="To do" aria-pressed="false"><span class="mark" aria-hidden="true"></span>1 to do</button>
+        </div>
+        <div class="filter-controls">
+          <div class="tag-select-field">
+            <label class="filter-label" for="tag-filter">Tag</label>
+            <select id="tag-filter" class="tag-select">
+              <option value="">All tags</option>
+              <option value="payments">payments (2)</option>
+              <option value="healing">healing (3)</option>
+            </select>
+          </div>
+          <button type="button" class="clear-filters" hidden>Clear filters</button>
+        </div>
+        <div class="filter-options">
+          <label><input type="checkbox" id="search-output"> Search output</label>
+          <label><input type="checkbox" id="report-shortcuts" checked> Keyboard shortcuts (/, J, K)</label>
+        </div>
+      </div>
+    </header>
+    <section class="problems">
+      <header class="case-section-heading">
+        <h2 id="problems" tabindex="-1">Problems</h2>
+        <a href="#all-cases">All cases</a>
+      </header>
+      <p class="problem-count">1 failed case</p>
+      <p class="matching-problem-count" hidden></p>
+      <div class="problem-group">
+        <p class="path">RPG combat › Potions cannot heal past maximum HP › A potion restores up to 20 HP</p>
+        <details class="problem" name="active-problem" data-status="Failed" data-case="case-example-21-combat.potion_healing-injured">
+          <summary class="problem-summary">
+            <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Failed</span>
+            <span class="problem-summary-text">
+              <span class="case-breadcrumb">RPG combat › Potions cannot heal past maximum HP › A potion restores up to 20 HP</span>
+              <span class="problem-title">Injured</span>
+ <span class="row-note"><span aria-hidden="true">· </span>
+<span class="problem-snippet"><span class="snippet-part">Expected <code class="snippet-expected">50</code></span> <span class="snippet-part">· Received <code class="snippet-received">40</code></span></span></span>
+            </span>
+          </summary>
+          <noscript><a class="problem-case-link" href="#case-example-21-combat.potion_healing-injured">Open case evidence</a></noscript>
+        </details>
+      </div>
+    </section>
+    <section class="all-cases">
+      <header class="case-section-heading">
+        <h2 id="all-cases" tabindex="-1">All cases</h2>
+        <a href="#problems">Problems</a>
+      </header>
+      <div class="no-match" hidden>
+        <p class="no-match-message"></p>
+        <div class="no-match-actions">
+          <button type="button" class="clear-search" hidden>Clear search</button>
+          <button type="button" class="clear-status-filter" hidden>Clear status filter</button>
+        </div>
+      </div>
+    <section class="feature">
+      <details class="group">
+      <summary><h3>Checkout<span class="group-counts"> · 3 passed · 1 not run · 1 to do</span></h3></summary>
+      <div class="rule">
+        <details class="group">
+        <summary><h4>Members receive a checkout discount<span class="group-counts"> · 2 passed</span></h4></summary>
+        <div class="rule-body">
+          
+<section class="scenario-group">
+  <details class="group">
+  <summary><h5 class="scenario-heading">A member gets a discount at checkout<span class="tag">payments</span><span class="group-counts"> · 2 passed</span></h5></summary>
+  <ul class="examples">
+    <li><details class="case" data-status="Passed" data-tags="payments" data-search="Checkout Members receive a checkout discount A member gets a discount at checkout payments A member adds items worth 10000 cents to their cart The member checks out The receipt shows a discount of 1000 cents standard_order Subtotal cents 10000 · Expected discount cents 1000" data-case="case-example-24-checkout.member_discount-standard_order">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Passed</span>
+    <span class="row-text">
+      <span class="case-breadcrumb">Checkout › Members receive a checkout discount › A member gets a discount at checkout</span>
+      <span class="row-heading">
+        <span class="row-title">Standard order</span>
+      </span>
+      
+<span class="duration">&#60; 1 ms</span>
+      
+    </span>
+  </summary>
+  <span class="case-anchor" id="case-example-24-checkout.member_discount-standard_order"></span>
+  <div class="case-body">
+    
+    <ol class="step-stack">
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> A member adds items worth 10000 cents to their cart</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The member checks out</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Then</span> The receipt shows a discount of 1000 cents</p></li>
+</ol>
+    
+
+    <details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>checkout.member_discount</code></dd></div>
+    <div><dt>Binary</dt><dd><code>given-when-then::checkout_scenarios</code></dd></div>
+    <div><dt>Native test</dt><dd><code>scenario_checkout_dmember_udiscount_example_standard_order</code></dd></div>
+    <div><dt>Example values</dt><dd>Subtotal cents 10000 · Expected discount cents 1000</dd></div>
+  </dl>
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+  <div class="rerun">
+  <div class="command rerun-text"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> given-when-then</span><span style="color: light-dark(#032F62, #9ECBFF);"> rerun</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-from</span><span style="color: light-dark(#032F62, #9ECBFF);"> target/given-when-then/demo/report.json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-case</span><span style="color: light-dark(#032F62, #9ECBFF);"> checkout.member_discount/standard_order</span></span></code></pre></div>
+  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case checkout.member_discount/standard_order" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+  <ol class="attempts">
+    <li>
+      <p class="attempt">
+  <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
+  · <span class="duration">&#60; 1 ms</span>
+  · <time datetime="2026-12-06T17:31:26.412283015Z">Dec 6, 2026, 5:31:26 pm UTC</time>
+  · <code>scenario-TC7LIY.json</code>
+</p>
+      
+    </li>
+  </ol>
+</details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-example-24-checkout.member_discount-standard_order" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details></li>
+    <li><details class="case" data-status="Passed" data-tags="payments" data-search="Checkout Members receive a checkout discount A member gets a discount at checkout payments A member adds items worth 25000 cents to their cart The member checks out The receipt shows a discount of 2500 cents large_order Subtotal cents 25000 · Expected discount cents 2500" data-case="case-example-24-checkout.member_discount-large_order">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Passed</span>
+    <span class="row-text">
+      <span class="case-breadcrumb">Checkout › Members receive a checkout discount › A member gets a discount at checkout</span>
+      <span class="row-heading">
+        <span class="row-title">Large order</span>
+      </span>
+      
+<span class="duration">&#60; 1 ms</span>
+      
+    </span>
+  </summary>
+  <span class="case-anchor" id="case-example-24-checkout.member_discount-large_order"></span>
+  <div class="case-body">
+    
+    <ol class="step-stack">
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> A member adds items worth 25000 cents to their cart</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The member checks out</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Then</span> The receipt shows a discount of 2500 cents</p></li>
+</ol>
+    
+
+    <details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>checkout.member_discount</code></dd></div>
+    <div><dt>Binary</dt><dd><code>given-when-then::checkout_scenarios</code></dd></div>
+    <div><dt>Native test</dt><dd><code>scenario_checkout_dmember_udiscount_example_large_order</code></dd></div>
+    <div><dt>Example values</dt><dd>Subtotal cents 25000 · Expected discount cents 2500</dd></div>
+  </dl>
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+  <div class="rerun">
+  <div class="command rerun-text"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> given-when-then</span><span style="color: light-dark(#032F62, #9ECBFF);"> rerun</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-from</span><span style="color: light-dark(#032F62, #9ECBFF);"> target/given-when-then/demo/report.json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-case</span><span style="color: light-dark(#032F62, #9ECBFF);"> checkout.member_discount/large_order</span></span></code></pre></div>
+  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case checkout.member_discount/large_order" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+  <ol class="attempts">
+    <li>
+      <p class="attempt">
+  <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
+  · <span class="duration">&#60; 1 ms</span>
+  · <time datetime="2026-12-06T17:31:26.412276155Z">Dec 6, 2026, 5:31:26 pm UTC</time>
+  · <code>scenario-9JiTNb.json</code>
+</p>
+      
+    </li>
+  </ol>
+</details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-example-24-checkout.member_discount-large_order" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details></li>
+  </ul>
+  </details>
+</section>
+        </div>
+        </details>
+      </div>
+      
+<details class="case" data-status="Passed" data-tags="" data-search="Checkout An empty order has no discount A member has an empty cart The member checks out The receipt shows no discount" data-case="case-scenario-checkout.empty_order">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Passed</span>
+    <span class="row-text">
+      <span class="case-breadcrumb">Checkout</span>
+      <span class="row-heading">
+        <span class="row-title">An empty order has no discount</span>
+      </span>
+      
+<span class="duration">&#60; 1 ms</span>
+      
+    </span>
+  </summary>
+  <span class="case-anchor" id="case-scenario-checkout.empty_order"></span>
+  <div class="case-body">
+    
+    <ol class="step-stack">
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> A member has an empty cart</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The member checks out</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Then</span> The receipt shows no discount</p></li>
+</ol>
+    
+
+    <details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>checkout.empty_order</code></dd></div>
+    <div><dt>Binary</dt><dd><code>given-when-then::checkout_scenarios</code></dd></div>
+    <div><dt>Native test</dt><dd><code>scenario_checkout_dempty_uorder</code></dd></div>
+  </dl>
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+  <div class="rerun">
+  <div class="command rerun-text"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> given-when-then</span><span style="color: light-dark(#032F62, #9ECBFF);"> rerun</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-from</span><span style="color: light-dark(#032F62, #9ECBFF);"> target/given-when-then/demo/report.json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-case</span><span style="color: light-dark(#032F62, #9ECBFF);"> checkout.empty_order</span></span></code></pre></div>
+  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case checkout.empty_order" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+  <ol class="attempts">
+    <li>
+      <p class="attempt">
+  <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
+  · <span class="duration">&#60; 1 ms</span>
+  · <time datetime="2026-12-06T17:31:26.412275895Z">Dec 6, 2026, 5:31:26 pm UTC</time>
+  · <code>scenario-5F6lzD.json</code>
+</p>
+      
+    </li>
+  </ol>
+</details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-scenario-checkout.empty_order" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details>
+      
+<details class="case" data-status="Not run" data-tags="" data-search="Checkout Store credit pays for part of an order A member has store credit toward an order The member checks out Store credit pays for part of the order" data-case="case-scenario-checkout.store_credit">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Not run</span>
+    <span class="row-text">
+      <span class="case-breadcrumb">Checkout</span>
+      <span class="row-heading">
+        <span class="row-title">Store credit pays for part of an order</span>
+      </span>
+      
+      
+ <span class="row-note"><span aria-hidden="true">· </span><span class="problem-snippet">Waiting on the store credit API</span></span>
+    </span>
+  </summary>
+  <span class="case-anchor" id="case-scenario-checkout.store_credit"></span>
+  <div class="case-body">
+    
+    <ol class="step-stack">
+  <li data-state="not-run"><p class="step-line"><span class="step-mark" aria-hidden="true">○</span><span class="visually-hidden">Not run:</span> <span class="step-label">Given</span> A member has store credit toward an order</p></li>
+  <li data-state="not-run"><p class="step-line"><span class="step-mark" aria-hidden="true">○</span><span class="visually-hidden">Not run:</span> <span class="step-label">When</span> The member checks out</p></li>
+  <li data-state="not-run"><p class="step-line"><span class="step-mark" aria-hidden="true">○</span><span class="visually-hidden">Not run:</span> <span class="step-label">Then</span> Store credit pays for part of the order</p></li>
+</ol>
+    
+    <details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>checkout.store_credit</code></dd></div>
+    <div><dt>Binary</dt><dd><code>given-when-then::checkout_scenarios</code></dd></div>
+    <div><dt>Native test</dt><dd><code>scenario_checkout_dstore_ucredit</code></dd></div>
+  </dl>
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+  <div class="rerun">
+  <div class="command rerun-text"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> given-when-then</span><span style="color: light-dark(#032F62, #9ECBFF);"> rerun</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-from</span><span style="color: light-dark(#032F62, #9ECBFF);"> target/given-when-then/demo/report.json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-case</span><span style="color: light-dark(#032F62, #9ECBFF);"> checkout.store_credit</span></span></code></pre></div>
+  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case checkout.store_credit" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+</details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-scenario-checkout.store_credit" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details>
+      
+<details class="case" data-status="To do" data-tags="" data-search="Checkout A gift card pays for an order" data-case="case-scenario-checkout.gift_card">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">To do</span>
+    <span class="row-text"><span class="case-breadcrumb">Checkout</span><span class="row-title">A gift card pays for an order</span></span>
+  </summary>
+  <span class="case-anchor" id="case-scenario-checkout.gift_card"></span>
+  <div class="case-body">
+    <details class="case-details">
+      <summary>Details</summary>
+      <dl class="values"><div><dt>Behavior ID</dt><dd><code>checkout.gift_card</code></dd></div></dl>
+      <p class="reason">This to-do scenario has no test to rerun.</p>
+    </details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-scenario-checkout.gift_card" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details>
+      </details>
+    </section>
+    <section class="feature">
+      <details class="group" open>
+      <summary><h3>RPG combat<span class="group-counts"> · 1 failed · 1 not yet proven · 4 passed</span></h3></summary>
+      <div class="rule">
+        <details class="group" open>
+        <summary><h4>Potions cannot heal past maximum HP<span class="group-counts"> · 1 failed · 1 not yet proven · 1 passed</span></h4></summary>
+        <div class="rule-body">
+          
+<section class="scenario-group">
+  <details class="group" open>
+  <summary><h5 class="scenario-heading">A potion restores up to 20 HP<span class="tag">healing</span><span class="group-counts"> · 1 failed · 1 passed</span></h5></summary>
+  <ul class="examples">
+    <li><details class="case" data-status="Failed" data-tags="healing" data-search="RPG combat Potions cannot heal past maximum HP A potion restores up to 20 HP healing A hero has 30 HP The hero drinks a healing potion The hero has 50 HP The hero never exceeds 100 HP injured Starting hp 30 · Expected hp 50" data-case="case-example-21-combat.potion_healing-injured">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Failed</span>
+    <span class="row-text">
+      <span class="case-breadcrumb">RPG combat › Potions cannot heal past maximum HP › A potion restores up to 20 HP</span>
+      <span class="row-heading">
+        <span class="row-title">Injured</span>
+      </span>
+      
+<span class="duration">214 ms</span>
+      
+ <span class="row-note"><span aria-hidden="true">· </span>
+<span class="problem-snippet"><span class="snippet-part">Expected <code class="snippet-expected">50</code></span> <span class="snippet-part">· Received <code class="snippet-received">40</code></span></span></span>
+    </span>
+  </summary>
+  <span class="case-anchor" id="case-example-21-combat.potion_healing-injured"></span>
+  <div class="case-body">
+    
+    <ol class="step-stack">
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> A hero has 30 HP</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero drinks a healing potion</p></li>
+  <li data-state="failed">
+    <p class="failing-attempt">Failing attempt 1 of 1</p>
+    <p class="step-line"><span class="step-mark" aria-hidden="true">✕</span><span class="visually-hidden">Failed:</span> <span class="step-label">Then</span> The hero has 50 HP</p>
+    <div class="step-evidence">
+  
+<p class="failure-position-file"><code>tests/rpg_scenarios.rs:33</code></p>
+<div class="failure-tools">
+  <div class="rerun">
+  <div class="command rerun-text" hidden><pre><code>cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.potion_healing/injured</code></pre></div>
+  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.potion_healing/injured" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+  <details class="failure-source">
+  <summary>Source</summary>
+  
+
+<div class="code-frame">
+  <p class="frame-file"><code>tests/rpg_scenarios.rs:33:42</code></p>
+<div class="frame-scroll">
+  <pre class="giallo" tabindex="0" style="color:light-dark(#24292E,#E1E4E8);background-color:light-dark(#FFFFFF,#24292E);--frame-line-number-width:3;"><code data-lang="rust"><span class="giallo-l"><span aria-hidden="true" class="giallo-ln">30</span><span style="color:light-dark(#D73A49,#F97583);">                    let</span><span style="color:light-dark(#24292E,#E1E4E8);"> healed</span><span style="color:light-dark(#D73A49,#F97583);"> =</span><span style="color:light-dark(#24292E,#E1E4E8);"> (</span><span style="color:light-dark(#24292E,#E1E4E8);">starting_hp</span><span style="color:light-dark(#D73A49,#F97583);"> +</span><span style="color:light-dark(#005CC5,#79B8FF);"> 10</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">min</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#005CC5,#79B8FF);">MAX_HP</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">31</span><span style="color:light-dark(#24292E,#E1E4E8);">                }</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">32</span><span style="color:light-dark(#6F42C1,#B392F0);">                then!</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#032F62,#9ECBFF);">The hero has &#60;expected_hp&#62; HP</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#24292E,#E1E4E8);">,</span><span style="color:light-dark(#D73A49,#F97583);"> |</span><span style="color:light-dark(#24292E,#E1E4E8);">check</span><span style="color:light-dark(#D73A49,#F97583);">|</span><span style="color:light-dark(#24292E,#E1E4E8);"> {</span></span>
+<span class="giallo-l" style="background-color:var(--status-bg, var(--error-bg))"><span aria-hidden="true" class="giallo-ln">33</span><span style="color:light-dark(#24292E,#E1E4E8);">                    check</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">expect</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#24292E,#E1E4E8);">healed</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">to_equal</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#24292E,#E1E4E8);">row</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#24292E,#E1E4E8);">expected_hp</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-caret" aria-hidden="true"><span class="giallo-caret-gutter" aria-hidden="true"></span>                                         <span class="giallo-caret-target">^</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">34</span><span style="color:light-dark(#24292E,#E1E4E8);">                }</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">35</span><span style="color:light-dark(#6F42C1,#B392F0);">                but!</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#032F62,#9ECBFF);">The hero never exceeds 100 HP</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#24292E,#E1E4E8);">,</span><span style="color:light-dark(#D73A49,#F97583);"> |</span><span style="color:light-dark(#24292E,#E1E4E8);">check</span><span style="color:light-dark(#D73A49,#F97583);">|</span><span style="color:light-dark(#24292E,#E1E4E8);"> {</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">36</span><span style="color:light-dark(#24292E,#E1E4E8);">                    check</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">expect</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#24292E,#E1E4E8);">healed</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">to_be_in_range</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#D73A49,#F97583);">..=</span><span style="color:light-dark(#005CC5,#79B8FF);">MAX_HP</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span></code></pre>
+</div>
+</div>
+</details>
+</div>
+  
+<p class="example-values">Starting hp 30 · Expected hp 50</p>
+  <div class="expectation">
+  
+<p class="expectation-call"><code>expect(received).to_equal(expected)</code></p>
+
+<a class="matcher-link" href="#matcher-12">Equal</a>
+  
+<dl class="comparison-values word-diff">
+  <div class="expected"><dt>Expected</dt><dd><pre><mark>50</mark></pre></dd></div>
+  <div class="received"><dt>Received</dt><dd><pre><mark>40</mark></pre></dd></div>
+</dl>
+</div>
+  
+<p class="output-gap">cargo test gives the report no test output; run with nextest to keep it</p>
+</div>
+  </li>
+  <li data-state="not-reached"><p class="step-line"><span class="step-label">But</span> The hero never exceeds 100 HP <span class="not-reached">Not reached</span></p></li>
+</ol>
+    
+
+    <details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>combat.potion_healing</code></dd></div>
+    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
+    <div><dt>Native test</dt><dd><code>scenario_combat_dpotion_uhealing_example_injured</code></dd></div>
+  </dl>
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+  <ol class="attempts">
+    <li>
+      <p class="attempt">
+  <span class="attempt-outcome" data-status="Failed"><span class="mark" aria-hidden="true"></span>Panicked at Then</span>
+  · <span class="duration">214 ms</span>
+  · <time datetime="2026-12-06T17:31:26.628822004Z">Dec 6, 2026, 5:31:26 pm UTC</time>
+  · <code>scenario-xbbmBK.json</code>
+</p>
+    </li>
+  </ol>
+</details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-example-21-combat.potion_healing-injured" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details></li>
+    <li><details class="case" data-status="Passed" data-tags="healing" data-search="RPG combat Potions cannot heal past maximum HP A potion restores up to 20 HP healing A hero has 95 HP The hero drinks a healing potion The hero has 100 HP The hero never exceeds 100 HP near_full Starting hp 95 · Expected hp 100" data-case="case-example-21-combat.potion_healing-near_full">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Passed</span>
+    <span class="row-text">
+      <span class="case-breadcrumb">RPG combat › Potions cannot heal past maximum HP › A potion restores up to 20 HP</span>
+      <span class="row-heading">
+        <span class="row-title">Near full</span>
+      </span>
+      
+<span class="duration">&#60; 1 ms</span>
+      
+    </span>
+  </summary>
+  <span class="case-anchor" id="case-example-21-combat.potion_healing-near_full"></span>
+  <div class="case-body">
+    
+    <ol class="step-stack">
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> A hero has 95 HP</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero drinks a healing potion</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Then</span> The hero has 100 HP</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">But</span> The hero never exceeds 100 HP</p></li>
+</ol>
+    
+
+    <details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>combat.potion_healing</code></dd></div>
+    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
+    <div><dt>Native test</dt><dd><code>scenario_combat_dpotion_uhealing_example_near_full</code></dd></div>
+    <div><dt>Example values</dt><dd>Starting hp 95 · Expected hp 100</dd></div>
+  </dl>
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+  <div class="rerun">
+  <div class="command rerun-text"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> given-when-then</span><span style="color: light-dark(#032F62, #9ECBFF);"> rerun</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-from</span><span style="color: light-dark(#032F62, #9ECBFF);"> target/given-when-then/demo/report.json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-case</span><span style="color: light-dark(#032F62, #9ECBFF);"> combat.potion_healing/near_full</span></span></code></pre></div>
+  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.potion_healing/near_full" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+  <ol class="attempts">
+    <li>
+      <p class="attempt">
+  <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
+  · <span class="duration">&#60; 1 ms</span>
+  · <time datetime="2026-12-06T17:31:26.413935525Z">Dec 6, 2026, 5:31:26 pm UTC</time>
+  · <code>scenario-xvvpNM.json</code>
+</p>
+      
+    </li>
+  </ol>
+</details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-example-21-combat.potion_healing-near_full" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details></li>
+  </ul>
+  </details>
+</section>
+          
+<details class="case" data-status="Not yet proven" data-tags="healing" data-search="RPG combat Potions cannot heal past maximum HP The legacy potion should respect maximum HP healing A hero has 90 HP The hero drinks a legacy potion The hero has 100 HP" data-case="case-scenario-combat.legacy_cap">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Not yet proven</span>
+    <span class="row-text">
+      <span class="case-breadcrumb">RPG combat › Potions cannot heal past maximum HP</span>
+      <span class="row-heading">
+        <span class="row-title">The legacy potion should respect maximum HP<span class="tag">healing</span></span>
+      </span>
+      
+<span class="duration">&#60; 1 ms</span>
+      
+ <span class="row-note"><span aria-hidden="true">· </span><span class="problem-snippet">Expected 100 · Received 110</span></span>
+    </span>
+  </summary>
+  <span class="case-anchor" id="case-scenario-combat.legacy_cap"></span>
+  <div class="case-body">
+    
+    <ol class="step-stack">
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> A hero has 90 HP</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero drinks a legacy potion</p></li>
+  <li data-state="not-yet-proven">
+    <p class="step-line"><span class="step-mark" aria-hidden="true">◇</span><span class="visually-hidden">Not yet proven:</span> <span class="step-label">Then</span> The hero has 100 HP</p>
+    <div class="step-evidence">
+      
+<p class="failure-position-file"><code>tests/rpg_scenarios.rs:47</code></p>
+<div class="failure-tools">
+  <div class="rerun">
+  <div class="command rerun-text" hidden><pre><code>cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.legacy_cap</code></pre></div>
+  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.legacy_cap" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+  <details class="failure-source">
+  <summary>Source</summary>
+  
+
+<div class="code-frame">
+  <p class="frame-file"><code>tests/rpg_scenarios.rs:47:52</code></p>
+<div class="frame-scroll">
+  <pre class="giallo" tabindex="0" style="color:light-dark(#24292E,#E1E4E8);background-color:light-dark(#FFFFFF,#24292E);--frame-line-number-width:3;"><code data-lang="rust"><span class="giallo-l"><span aria-hidden="true" class="giallo-ln">44</span><span style="color:light-dark(#D73A49,#F97583);">                    let</span><span style="color:light-dark(#24292E,#E1E4E8);"> healed</span><span style="color:light-dark(#D73A49,#F97583);"> =</span><span style="color:light-dark(#24292E,#E1E4E8);"> starting_hp</span><span style="color:light-dark(#D73A49,#F97583);"> +</span><span style="color:light-dark(#005CC5,#79B8FF);"> POTION_HP</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">45</span><span style="color:light-dark(#24292E,#E1E4E8);">                }</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">46</span><span style="color:light-dark(#6F42C1,#B392F0);">                then!</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#032F62,#9ECBFF);">The hero has 100 HP</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#24292E,#E1E4E8);">,</span><span style="color:light-dark(#D73A49,#F97583);"> |</span><span style="color:light-dark(#24292E,#E1E4E8);">check</span><span style="color:light-dark(#D73A49,#F97583);">|</span><span style="color:light-dark(#24292E,#E1E4E8);"> {</span></span>
+<span class="giallo-l" style="background-color:var(--status-bg, var(--error-bg))"><span aria-hidden="true" class="giallo-ln">47</span><span style="color:light-dark(#24292E,#E1E4E8);">                    check</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">expect</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#24292E,#E1E4E8);">healed</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">failing</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">to_equal</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#005CC5,#79B8FF);">MAX_HP</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-caret" aria-hidden="true"><span class="giallo-caret-gutter" aria-hidden="true"></span>                                                   <span class="giallo-caret-target">^</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">48</span><span style="color:light-dark(#24292E,#E1E4E8);">                }</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">49</span><span style="color:light-dark(#24292E,#E1E4E8);">            }</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">50</span><span style="color:light-dark(#24292E,#E1E4E8);">        }</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span></code></pre>
+</div>
+</div>
+</details>
+</div>
+      
+      <div class="expectation">
+  
+<p class="expectation-call"><code>expect(received).failing().to_equal(expected)</code></p>
+
+<a class="matcher-link" href="#matcher-12">Equal</a>
+  
+<dl class="comparison-values word-diff">
+  <div class="expected"><dt>Expected</dt><dd><pre><mark>100</mark></pre></dd></div>
+  <div class="received"><dt>Received</dt><dd><pre><mark>110</mark></pre></dd></div>
+</dl>
+</div>
+      
+<p class="output-gap">cargo test gives the report no test output; run with nextest to keep it</p>
+    </div>
+  </li>
+</ol>
+    
+
+    <details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>combat.legacy_cap</code></dd></div>
+    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
+    <div><dt>Native test</dt><dd><code>scenario_combat_dlegacy_ucap</code></dd></div>
+  </dl>
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+  <ol class="attempts">
+    <li>
+      <p class="attempt">
+  <span class="attempt-outcome" data-status="Not yet proven"><span class="mark" aria-hidden="true"></span>Not yet proven at Then</span>
+  · <span class="duration">&#60; 1 ms</span>
+  · <time datetime="2026-12-06T17:31:26.413943046Z">Dec 6, 2026, 5:31:26 pm UTC</time>
+  · <code>scenario-qYxzDS.json</code>
+</p>
+    </li>
+  </ol>
+</details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-scenario-combat.legacy_cap" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details>
+        </div>
+        </details>
+      </div>
+      
+<details class="case" data-status="Passed" data-tags="" data-search="RPG combat The hero collects the chest&#39;s loot A chest holds a key, two coins and a potion The hero opens the chest The hero receives a key The chest gives exactly its listed loot in any order" data-case="case-scenario-combat.chest_loot">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Passed</span>
+    <span class="row-text">
+      <span class="case-breadcrumb">RPG combat</span>
+      <span class="row-heading">
+        <span class="row-title">The hero collects the chest&#39;s loot</span>
+      </span>
+      
+<span class="duration">&#60; 1 ms</span>
+      
+    </span>
+  </summary>
+  <span class="case-anchor" id="case-scenario-combat.chest_loot"></span>
+  <div class="case-body">
+    
+    <ol class="step-stack">
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> A chest holds a key, two coins and a potion</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero opens the chest</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Then</span> The hero receives a key</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">And</span> The chest gives exactly its listed loot in any order</p></li>
+</ol>
+    
+
+    <details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>combat.chest_loot</code></dd></div>
+    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
+    <div><dt>Native test</dt><dd><code>scenario_combat_dchest_uloot</code></dd></div>
+  </dl>
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+  <div class="rerun">
+  <div class="command rerun-text"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> given-when-then</span><span style="color: light-dark(#032F62, #9ECBFF);"> rerun</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-from</span><span style="color: light-dark(#032F62, #9ECBFF);"> target/given-when-then/demo/report.json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-case</span><span style="color: light-dark(#032F62, #9ECBFF);"> combat.chest_loot</span></span></code></pre></div>
+  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.chest_loot" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+  <ol class="attempts">
+    <li>
+      <p class="attempt">
+  <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
+  · <span class="duration">&#60; 1 ms</span>
+  · <time datetime="2026-12-06T17:31:26.413952486Z">Dec 6, 2026, 5:31:26 pm UTC</time>
+  · <code>scenario-Yxsz5t.json</code>
+</p>
+      
+    </li>
+  </ol>
+</details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-scenario-combat.chest_loot" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details>
+      
+<details class="case" data-status="Passed" data-tags="" data-search="RPG combat A sword hit deals 8 to 12 damage The sword rolls 10 damage The hero hits the training dummy The damage is between 8 and 12" data-case="case-scenario-combat.sword_damage">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Passed</span>
+    <span class="row-text">
+      <span class="case-breadcrumb">RPG combat</span>
+      <span class="row-heading">
+        <span class="row-title">A sword hit deals 8 to 12 damage</span>
+      </span>
+      
+<span class="duration">&#60; 1 ms</span>
+      
+    </span>
+  </summary>
+  <span class="case-anchor" id="case-scenario-combat.sword_damage"></span>
+  <div class="case-body">
+    
+    <ol class="step-stack">
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> The sword rolls 10 damage</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero hits the training dummy</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Then</span> The damage is between 8 and 12</p></li>
+</ol>
+    
+
+    <details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>combat.sword_damage</code></dd></div>
+    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
+    <div><dt>Native test</dt><dd><code>scenario_combat_dsword_udamage</code></dd></div>
+  </dl>
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+  <div class="rerun">
+  <div class="command rerun-text"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> given-when-then</span><span style="color: light-dark(#032F62, #9ECBFF);"> rerun</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-from</span><span style="color: light-dark(#032F62, #9ECBFF);"> target/given-when-then/demo/report.json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-case</span><span style="color: light-dark(#032F62, #9ECBFF);"> combat.sword_damage</span></span></code></pre></div>
+  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.sword_damage" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+  <ol class="attempts">
+    <li>
+      <p class="attempt">
+  <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
+  · <span class="duration">&#60; 1 ms</span>
+  · <time datetime="2026-12-06T17:31:26.413949626Z">Dec 6, 2026, 5:31:26 pm UTC</time>
+  · <code>scenario-2xWaXv.json</code>
+</p>
+      
+    </li>
+  </ol>
+</details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-scenario-combat.sword_damage" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details>
+      
+<details class="case" data-status="Passed" data-tags="" data-search="RPG combat Fireball needs five mana The hero has three mana The hero casts Fireball Fireball fails The reason is OutOfMana" data-case="case-scenario-combat.spell_cost">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Passed</span>
+    <span class="row-text">
+      <span class="case-breadcrumb">RPG combat</span>
+      <span class="row-heading">
+        <span class="row-title">Fireball needs five mana</span>
+      </span>
+      
+<span class="duration">&#60; 1 ms</span>
+      
+    </span>
+  </summary>
+  <span class="case-anchor" id="case-scenario-combat.spell_cost"></span>
+  <div class="case-body">
+    
+    <ol class="step-stack">
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> The hero has three mana</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero casts Fireball</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Then</span> Fireball fails</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">And</span> The reason is OutOfMana</p></li>
+</ol>
+    
+
+    <details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>combat.spell_cost</code></dd></div>
+    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
+    <div><dt>Native test</dt><dd><code>scenario_combat_dspell_ucost</code></dd></div>
+  </dl>
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+  <div class="rerun">
+  <div class="command rerun-text"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> given-when-then</span><span style="color: light-dark(#032F62, #9ECBFF);"> rerun</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-from</span><span style="color: light-dark(#032F62, #9ECBFF);"> target/given-when-then/demo/report.json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-case</span><span style="color: light-dark(#032F62, #9ECBFF);"> combat.spell_cost</span></span></code></pre></div>
+  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.spell_cost" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+  <ol class="attempts">
+    <li>
+      <p class="attempt">
+  <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
+  · <span class="duration">&#60; 1 ms</span>
+  · <time datetime="2026-12-06T17:31:26.413937055Z">Dec 6, 2026, 5:31:26 pm UTC</time>
+  · <code>scenario-PhhzWh.json</code>
+</p>
+      
+    </li>
+  </ol>
+</details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-scenario-combat.spell_cost" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details>
+      </details>
+    </section>
+    </section>
+    <details class="run-details matcher-reference" id="matchers">
+  <summary>Matchers</summary>
+  <dl class="values">
+    <div id="matcher-1" tabindex="-1">
+      <dt>Approximate equality</dt>
+      <dd>
+        <p>Checks that two finite numbers differ by at most the given absolute tolerance.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span style="color: light-dark(#005CC5, #79B8FF);">1</span><span style="color: light-dark(#005CC5, #79B8FF);">.</span><span style="color: light-dark(#005CC5, #79B8FF);">99</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_approx</span><span>(</span><span style="color: light-dark(#005CC5, #79B8FF);">2</span><span style="color: light-dark(#005CC5, #79B8FF);">.</span><span style="color: light-dark(#005CC5, #79B8FF);">0</span><span>,</span><span style="color: light-dark(#005CC5, #79B8FF);"> 0</span><span style="color: light-dark(#005CC5, #79B8FF);">.</span><span style="color: light-dark(#005CC5, #79B8FF);">02</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-2" tabindex="-1">
+      <dt>Be empty</dt>
+      <dd>
+        <p>Checks that a collection or text has no items or characters.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span>cart</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">items</span><span>(</span><span>)</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_be_empty</span><span>(</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-3" tabindex="-1">
+      <dt>Hold an error</dt>
+      <dd>
+        <p>Checks that a Rust Result contains Err.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span>invalid_order</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_be_err</span><span>(</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-4" tabindex="-1">
+      <dt>Be false</dt>
+      <dd>
+        <p>Checks a boolean flag. Use the specific matcher when one exists.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span>door</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span>locked</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_be_false</span><span>(</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-5" tabindex="-1">
+      <dt>Be in range</dt>
+      <dd>
+        <p>Checks an integer against inclusive, exclusive or unbounded endpoints.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span>mana</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_be_in_range</span><span>(</span><span style="color: light-dark(#005CC5, #79B8FF);">10</span><span style="color: light-dark(#D73A49, #F97583);">..=</span><span style="color: light-dark(#005CC5, #79B8FF);">20</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-6" tabindex="-1">
+      <dt>Be None</dt>
+      <dd>
+        <p>Checks that a Rust Option is None.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span>discount</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_be_none</span><span>(</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-7" tabindex="-1">
+      <dt>Hold a successful result</dt>
+      <dd>
+        <p>Checks that a Rust Result contains Ok.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span>receipt</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_be_ok</span><span>(</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-8" tabindex="-1">
+      <dt>Hold a value</dt>
+      <dd>
+        <p>Checks that a Rust Option contains Some.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span>coupon</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_be_some</span><span>(</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-9" tabindex="-1">
+      <dt>Be true</dt>
+      <dd>
+        <p>Checks a boolean flag. Use the specific matcher when one exists.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span>door</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span>locked</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_be_true</span><span>(</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-10" tabindex="-1">
+      <dt>Contain</dt>
+      <dd>
+        <p>Checks for a substring in text or an element in a collection.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span>inventory</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_contain</span><span>(</span><span style="color: light-dark(#6F42C1, #B392F0);">Item</span><span style="color: light-dark(#D73A49, #F97583);">::</span><span style="color: light-dark(#6F42C1, #B392F0);">Lantern</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-11" tabindex="-1">
+      <dt>End with</dt>
+      <dd>
+        <p>Checks whether text ends with a suffix.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span>filename</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_end_with</span><span>(</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">.rs</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-12" tabindex="-1">
+      <dt>Equal</dt>
+      <dd>
+        <p>Compares two values with Rust&#39;s PartialEq.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span>total</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_equal</span><span>(</span><span style="color: light-dark(#005CC5, #79B8FF);">1_000</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-13" tabindex="-1">
+      <dt>Have character count</dt>
+      <dd>
+        <p>Counts Unicode scalar values. A letter and a combining mark count separately.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">café</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_have_char_count</span><span>(</span><span style="color: light-dark(#005CC5, #79B8FF);">4</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-14" tabindex="-1">
+      <dt>Have length</dt>
+      <dd>
+        <p>Counts the elements of a collection.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span>cart</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">items</span><span>(</span><span>)</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_have_length</span><span>(</span><span style="color: light-dark(#005CC5, #79B8FF);">3</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-15" tabindex="-1">
+      <dt>Have the same items</dt>
+      <dd>
+        <p>Compares item counts regardless of order and reports missing and extra items.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span>[</span><span style="color: light-dark(#005CC5, #79B8FF);">2</span><span>,</span><span style="color: light-dark(#005CC5, #79B8FF);"> 1</span><span>,</span><span style="color: light-dark(#005CC5, #79B8FF);"> 2</span><span>]</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_have_same_items_as</span><span>(</span><span>[</span><span style="color: light-dark(#005CC5, #79B8FF);">1</span><span>,</span><span style="color: light-dark(#005CC5, #79B8FF);"> 2</span><span>,</span><span style="color: light-dark(#005CC5, #79B8FF);"> 2</span><span>]</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-16" tabindex="-1">
+      <dt>Match a JSON object subset</dt>
+      <dd>
+        <p>Checks that the requested fields exist. Nested objects follow the same subset rule. Arrays and scalars must equal their expected values.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span>profile</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_match_json_subset</span><span>(</span><span style="color: light-dark(#6F42C1, #B392F0);">json!</span><span>(</span><span>{</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">active</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#D73A49, #F97583);">:</span><span style="color: light-dark(#005CC5, #79B8FF);"> true</span><span>}</span><span>)</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-17" tabindex="-1">
+      <dt>Panic</dt>
+      <dd>
+        <p>Calls the supplied function once and checks whether it panics by unwinding.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span style="color: light-dark(#D73A49, #F97583);">|</span><span style="color: light-dark(#D73A49, #F97583);">|</span><span style="color: light-dark(#6F42C1, #B392F0);"> load_required_config</span><span>(</span><span>)</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_panic</span><span>(</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-18" tabindex="-1">
+      <dt>Satisfy a predicate</dt>
+      <dd>
+        <p>Checks a one-use predicate and shows its description with the received value.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span>total</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_satisfy</span><span>(</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">a positive total</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span>,</span><span style="color: light-dark(#D73A49, #F97583);"> |</span><span>total</span><span style="color: light-dark(#D73A49, #F97583);">|</span><span style="color: light-dark(#D73A49, #F97583);"> *</span><span>total</span><span style="color: light-dark(#D73A49, #F97583);"> &gt;</span><span style="color: light-dark(#005CC5, #79B8FF);"> 0</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+    <div id="matcher-19" tabindex="-1">
+      <dt>Start with</dt>
+      <dd>
+        <p>Checks whether text begins with a prefix.</p>
+        <pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="rust"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">expect</span><span>(</span><span>path</span><span>)</span><span style="color: light-dark(#D73A49, #F97583);">.</span><span style="color: light-dark(#6F42C1, #B392F0);">to_start_with</span><span>(</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span style="color: light-dark(#032F62, #9ECBFF);">/maps/</span><span style="color: light-dark(#032F62, #9ECBFF);">&quot;</span><span>)</span><span>;</span></span></code></pre>
+      </dd>
+    </div>
+  </dl>
+</details>
+    <details class="run-details">
+  <summary>Run details</summary>
+  <dl class="values">
+    <div><dt>Run</dt><dd><code>run-20261206T173123Z-T6m13r</code></dd></div>
+    <div><dt>Duration</dt><dd>3.4 s</dd></div>
+    <div><dt>Command</dt><dd class="command"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> test</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-test</span><span style="color: light-dark(#032F62, #9ECBFF);"> rpg_scenarios</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-test</span><span style="color: light-dark(#032F62, #9ECBFF);"> checkout_scenarios</span></span></code></pre></dd></div>
+    <div><dt>Exit</dt><dd>Exit code 101</dd></div>
+    
+<div><dt>Start and end commit</dt><dd><code>d40f228e1cf39a476555146c13c07266577447c4</code></dd></div>
+    
+<div><dt>Start and end Git status</dt><dd><pre class="git-status"> M tests/rpg_scenarios.rs
+</pre></dd></div>
+    
+<div><dt>Test binaries listed</dt><dd>2 · 2.2 s</dd></div>
+<div><dt>Catalogs collected</dt><dd>2 · 9 ms</dd></div>
+  </dl>
+  <div class="case-evidence">
+    <p><strong><code>given-when-then::checkout_scenarios</code></strong></p>
+    <dl class="values">
+      <div><dt>Path</dt><dd><code>target/debug/deps/checkout_scenarios</code></dd></div>
+      
+<div><dt>Start and end SHA-256</dt><dd><code>00147a3b9b83600eea04593101ec882a7e0f79860d6aadc5e09c7d8f92fac77a</code></dd></div>
+    </dl>
+  </div>
+  <div class="case-evidence">
+    <p><strong><code>given-when-then::rpg_scenarios</code></strong></p>
+    <dl class="values">
+      <div><dt>Path</dt><dd><code>target/debug/deps/rpg_scenarios</code></dd></div>
+      
+<div><dt>Start and end SHA-256</dt><dd><code>142493ff86bcfbe5eddc4f37757a1f7080f656d8d1131dbac23c00e5b4865dac</code></dd></div>
+    </dl>
+  </div>
+</details>
+  </main>
+  <p class="copy-feedback visually-hidden" aria-live="polite" aria-atomic="true"></p>
+  <script>
+const reportSelectionParameters = {
+  query: "q",
+  status: "status",
+  tag: "tag",
+  output: "output",
+  shortcuts: "shortcuts",
+};
+
+function caseLink(id) {
+  const url = new URL(location.href);
+  const { query, status, tag } = reportSelectionParameters;
+  for (const parameter of [query, status, tag]) url.searchParams.delete(parameter);
+  url.hash = encodeURIComponent(id);
+  return url.href;
+}
+
+function caseAtFragment(cases) {
+  try {
+    return cases.get(decodeURIComponent(location.hash.slice(1)));
+  } catch {
+    return undefined;
+  }
+}
+
+function bindCaseFiltering({ header, cases, refreshCaseBodies, openOutputMatch, selectionChanged }) {
+  const search = header.querySelector("#case-search");
+  const filtersToggle = header.querySelector(".filters-toggle");
+  const filtersPanel = header.querySelector("#report-filters");
+  const filterControls = header.querySelector(".filter-controls");
+  const statusButtons = [...header.querySelectorAll("button.count")];
+  const tagSelect = header.querySelector("#tag-filter");
+  const searchOutput = header.querySelector("#search-output");
+  const shortcuts = header.querySelector("#report-shortcuts");
+  const clearFilters = header.querySelector(".clear-filters");
+  const count = header.querySelector(".case-selection-count");
+  const noMatch = document.querySelector(".no-match");
+  const emptyMessage = noMatch.querySelector(".no-match-message");
+  const clearSearch = noMatch.querySelector(".clear-search");
+  const clearStatus = noMatch.querySelector(".clear-status-filter");
+
+  const index = new Map();
+  for (const entry of cases.values()) {
+    const { row, body } = entry;
+    const stepLabels = Array.from(body.querySelectorAll(".step-label"), label => label.textContent);
+    const summary = row.querySelector(".problem-snippet")?.textContent ?? "";
+    index.set(entry, {
+      text: [row.dataset.search, ...stepLabels, summary].join(" ").toLowerCase(),
+      tags: row.dataset.tags.split(" "),
+    });
+  }
+
+  const groups = [...document.querySelectorAll("details.group")].map(disclosure => ({
+    disclosure,
+    wrapper: disclosure.parentElement,
+    rows: [...disclosure.querySelectorAll(".case")],
+  }));
+  const problemGroups = [...document.querySelectorAll(".problem-group")].map(wrapper => ({
+    disclosure: wrapper.querySelector(".problem-scenario"),
+    wrapper,
+    rows: [...wrapper.querySelectorAll(".problem")],
+    matchingCount: wrapper.querySelector(".matching-group-count"),
+  }));
+  const problemCount = document.querySelector(".problem-count");
+  const matchingProblemCount = document.querySelector(".matching-problem-count");
+  const fullProblemCount = problemGroups.reduce((total, group) => total + group.rows.length, 0);
+
+  const groupPreferences = new Map();
+  for (const { disclosure } of [...groups, ...problemGroups]) {
+    if (disclosure) groupPreferences.set(disclosure, { open: disclosure.open, whileFiltered: null });
+  }
+
+  let status = null;
+  let filtering = false;
+  let matchingLogs = [];
+  let appliedSearch = location.search;
+  const outputReveals = new Set();
+  const termsFor = query => query.toLowerCase().split(/\s+/).filter(Boolean);
+  const outputMatches = (entry, terms) => {
+    const indexed = index.get(entry);
+    const remaining = terms.filter(term => !indexed.text.includes(term));
+    if (!searchOutput.checked || terms.length === 0) return remaining.length ? null : [];
+    indexed.logs ??= Array.from(entry.body.querySelectorAll(".output-stream"), stream => ({
+      stream,
+      text: stream.querySelector(".test-output").textContent.toLowerCase(),
+    }));
+    if (!remaining.every(term => indexed.logs.some(log => log.text.includes(term)))) return null;
+    return indexed.logs
+      .filter(log => remaining.length
+        ? remaining.some(term => log.text.includes(term))
+        : terms.every(term => log.text.includes(term)))
+      .map(log => log.stream);
+  };
+
+  const saveSelection = (hash = location.hash) => {
+    const url = new URL(location.href);
+    url.hash = hash;
+    const values = [
+      [reportSelectionParameters.query, search.value.trim()],
+      [reportSelectionParameters.status, status],
+      [reportSelectionParameters.tag, tagSelect?.value],
+      [reportSelectionParameters.output, searchOutput.checked ? "1" : null],
+      [reportSelectionParameters.shortcuts, shortcuts.checked ? null : "0"],
+    ];
+    for (const [parameter, value] of values) {
+      if (value) url.searchParams.set(parameter, value);
+      else url.searchParams.delete(parameter);
+    }
+    if (url.href !== location.href) history.replaceState(history.state, "", url);
+    appliedSearch = location.search;
+  };
+
+  const reflectGroup = (disclosure, hasMatches, wasFiltering) => {
+    const preference = groupPreferences.get(disclosure);
+    if (filtering) {
+      disclosure.open = hasMatches && (preference.whileFiltered ?? true);
+    } else if (wasFiltering) {
+      disclosure.open = preference.open;
+      preference.whileFiltered = null;
+    }
+  };
+
+  const reflectFilters = (tag, matchingCases, query) => {
+    const active = [status, tag && `Tag ${tag}`].filter(Boolean);
+    const summary = [`${matchingCases} of ${cases.size} cases shown`, ...active].join(" · ");
+    if (count.textContent !== summary) count.textContent = summary;
+    const label = active.length ? `Filters (${active.length})` : "Filters";
+    if (filtersToggle.textContent !== label) filtersToggle.textContent = label;
+    filtersToggle.toggleAttribute("data-active", active.length > 0);
+    clearFilters.hidden = active.length === 0;
+    filterControls.hidden = !tagSelect && active.length === 0;
+    for (const button of statusButtons) {
+      button.setAttribute("aria-pressed", String(button.dataset.status === status));
+    }
+
+    noMatch.hidden = matchingCases !== 0;
+    clearSearch.hidden = !query;
+    clearStatus.hidden = status === null;
+    if (matchingCases === 0) {
+      const restriction = [status && `with status ${status}`, tag && `tagged “${tag}”`]
+        .filter(Boolean).join(" ");
+      const subject = restriction ? `No cases ${restriction}` : "No cases";
+      emptyMessage.textContent = query ? `${subject} match “${query}”.` : `${subject}.`;
+    }
+  };
+
+  const revealMatchingLogs = () => {
+    const unwatched = new Set(outputReveals);
+    const revealForOutput = disclosure => {
+      if (!disclosure.open) {
+        disclosure.open = true;
+        outputReveals.add(disclosure);
+      }
+      unwatched.delete(disclosure);
+    };
+    for (const { entry, logs } of matchingLogs) openOutputMatch(entry, logs, revealForOutput);
+    for (const disclosure of unwatched) {
+      outputReveals.delete(disclosure);
+      disclosure.open = false;
+    }
+  };
+
+  const applySelection = () => {
+    const query = search.value.trim();
+    const tag = tagSelect?.value || null;
+    const terms = termsFor(query);
+    const wasFiltering = filtering;
+    filtering = status !== null || tag !== null || terms.length !== 0;
+    let matchingCases = 0;
+    matchingLogs = [];
+    for (const entry of cases.values()) {
+      const { row, problem } = entry;
+      const allowed = (status === null || row.dataset.status === status) &&
+        (tag === null || index.get(entry).tags.includes(tag));
+      const logs = allowed ? outputMatches(entry, terms) : null;
+      const matching = logs !== null;
+      row.hidden = !matching;
+      if (problem) problem.hidden = !matching;
+      if (!matching) continue;
+      matchingCases += 1;
+      if (logs.length) matchingLogs.push({ entry, logs });
+    }
+    for (const { disclosure, wrapper, rows } of groups) {
+      const hasMatches = rows.some(row => !row.hidden);
+      wrapper.hidden = filtering && !hasMatches;
+      reflectGroup(disclosure, hasMatches, wasFiltering);
+    }
+    let matchingProblems = 0;
+    for (const { disclosure, wrapper, rows, matchingCount } of problemGroups) {
+      const matching = rows.filter(row => !row.hidden).length;
+      matchingProblems += matching;
+      wrapper.hidden = matching === 0;
+      if (disclosure) {
+        reflectGroup(disclosure, matching !== 0, wasFiltering);
+        matchingCount.hidden = matching === rows.length;
+        matchingCount.textContent = `${matching} of `;
+      }
+    }
+    if (problemCount) {
+      problemCount.hidden = matchingProblems !== fullProblemCount;
+      matchingProblemCount.hidden = !problemCount.hidden;
+      matchingProblemCount.textContent = matchingProblems === 0
+        ? "No matching problems"
+        : `${matchingProblems} matching ${matchingProblems === 1 ? "problem" : "problems"}`;
+    }
+
+    revealMatchingLogs();
+    refreshCaseBodies();
+    reflectFilters(tag, matchingCases, query);
+    selectionChanged();
+  };
+
+  const applyUserSelection = () => {
+    applySelection();
+    const linked = caseAtFragment(cases);
+    saveSelection(linked?.row.hidden ? "" : location.hash);
+  };
+
+  const readSelection = () => {
+    const parameters = new URLSearchParams(location.search);
+    search.value = parameters.get(reportSelectionParameters.query) ?? "";
+    const selectedStatus = parameters.get(reportSelectionParameters.status);
+    status = statusButtons.some(button => button.dataset.status === selectedStatus) ? selectedStatus : null;
+    if (tagSelect) {
+      const selectedTag = parameters.get(reportSelectionParameters.tag);
+      tagSelect.value = [...tagSelect.options].some(option => option.value === selectedTag) ? selectedTag : "";
+    }
+    searchOutput.checked = parameters.get(reportSelectionParameters.output) === "1";
+    shortcuts.checked = parameters.get(reportSelectionParameters.shortcuts) !== "0";
+  };
+
+  const clearCaseConflicts = entry => {
+    if (status !== null && status !== entry.row.dataset.status) status = null;
+    if (tagSelect?.value && !index.get(entry).tags.includes(tagSelect.value)) tagSelect.value = "";
+    if (outputMatches(entry, termsFor(search.value.trim())) === null) search.value = "";
+    outputReveals.delete(entry.row);
+  };
+
+  filtersToggle.addEventListener("click", () => {
+    const opening = filtersPanel.hidden;
+    filtersPanel.hidden = !opening;
+    filtersToggle.setAttribute("aria-expanded", String(opening));
+  });
+  document.addEventListener("click", event => {
+    const disclosure = event.target.closest("summary")?.parentElement;
+    if (!disclosure || event.defaultPrevented) return;
+    outputReveals.delete(disclosure);
+    const preference = groupPreferences.get(disclosure);
+    if (!preference) return;
+    preference.open = !disclosure.open;
+    if (filtering) preference.whileFiltered = preference.open;
+    if (preference.open && matchingLogs.length) requestAnimationFrame(revealMatchingLogs);
+  });
+  for (const button of statusButtons) {
+    button.addEventListener("click", () => {
+      status = status === button.dataset.status ? null : button.dataset.status;
+      applyUserSelection();
+    });
+  }
+  tagSelect?.addEventListener("change", applyUserSelection);
+  searchOutput.addEventListener("change", applyUserSelection);
+  shortcuts.addEventListener("change", () => saveSelection());
+  clearFilters.addEventListener("click", () => {
+    status = null;
+    if (tagSelect) tagSelect.value = "";
+    applyUserSelection();
+    filtersToggle.focus();
+  });
+  clearStatus.addEventListener("click", () => {
+    status = null;
+    applyUserSelection();
+    search.focus();
+  });
+  search.addEventListener("input", applyUserSelection);
+  const clearQuery = () => {
+    search.value = "";
+    applyUserSelection();
+    search.focus();
+  };
+  clearSearch.addEventListener("click", clearQuery);
+  search.addEventListener("keydown", event => {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      clearQuery();
+    }
+  });
+
+  return {
+    search,
+    shortcutsEnabled: () => shortcuts.checked,
+    restore: entry => {
+      const addressSearchChanged = location.search !== appliedSearch;
+      readSelection();
+      if (entry) clearCaseConflicts(entry);
+      applySelection();
+      saveSelection();
+      return addressSearchChanged;
+    },
+    allowLinkedCase: entry => {
+      clearCaseConflicts(entry);
+      applySelection();
+      saveSelection();
+    },
+  };
+}
+function bindReportClipboard() {
+  const copyFeedback = document.querySelector(".copy-feedback");
+  let copyState = { kind: "idle" };
+  const restoreCopyButton = control => {
+    control.button.textContent = control.text;
+    control.button.setAttribute("aria-label", control.label);
+  };
+  const resetCopy = () => {
+    switch (copyState.kind) {
+      case "copied":
+        clearTimeout(copyState.timer);
+        restoreCopyButton(copyState.attempt.control);
+        break;
+      case "pending":
+        restoreCopyButton(copyState.attempt.control);
+        break;
+      case "manual":
+        copyState.attempt.control.valueBlock.hidden = copyState.attempt.control.initiallyHidden;
+        copyState.guide?.remove();
+        restoreCopyButton(copyState.attempt.control);
+        break;
+      case "idle":
+        break;
+    }
+    copyState = { kind: "idle" };
+    copyFeedback.textContent = "";
+  };
+  const finishCopy = (attempt, result) => {
+    if (copyState.kind !== "pending" || copyState.attempt !== attempt) return;
+    const { button, valueBlock, name } = attempt.control;
+    switch (result.kind) {
+      case "copied": {
+        button.textContent = "Copied";
+        button.setAttribute("aria-label", "Copied");
+        copyFeedback.textContent = `Copied ${name}.`;
+        const timer = setTimeout(resetCopy, 2000);
+        copyState = { kind: "copied", attempt, timer };
+        break;
+      }
+      case "manual": {
+        const touch = matchMedia("(pointer: coarse)").matches;
+        const instruction = touch ? "Touch and hold to copy" : "Press Ctrl+C to copy";
+        valueBlock.hidden = false;
+        let guide;
+        if (touch) {
+          guide = document.createElement("p");
+          guide.className = "reason";
+          guide.textContent = instruction;
+          valueBlock.before(guide);
+          restoreCopyButton(attempt.control);
+        } else {
+          button.textContent = instruction;
+          button.setAttribute("aria-label", instruction);
+        }
+        (guide ?? valueBlock).scrollIntoView({ block: "nearest" });
+        const range = document.createRange();
+        range.selectNodeContents(valueBlock);
+        const selection = document.getSelection();
+        selection.removeAllRanges();
+        selection.addRange(range);
+        copyFeedback.textContent = `${instruction} the ${name}.`;
+        copyState = { kind: "manual", attempt, cause: result.cause, guide };
+        break;
+      }
+    }
+  };
+  document.addEventListener("click", async event => {
+    const button = event.target.closest("button.copy-command, button.copy-case-link");
+    if (!button) return;
+    resetCopy();
+
+    const sharingCase = button.matches(".copy-case-link");
+    const name = sharingCase ? "case link" : "rerun command";
+    const valueBlock = sharingCase
+      ? button.closest(".case-share").querySelector(".case-link-text")
+      : button.closest(".rerun").querySelector(".rerun-text");
+    const value = sharingCase ? caseLink(button.dataset.caseLink) : button.dataset.command;
+    if (sharingCase) valueBlock.textContent = value;
+
+    const attempt = {
+      control: {
+        button,
+        name,
+        text: button.textContent,
+        label: button.getAttribute("aria-label"),
+        valueBlock,
+        initiallyHidden: valueBlock.hidden,
+      },
+    };
+    copyState = { kind: "pending", attempt };
+    button.textContent = "Copying…";
+    button.setAttribute("aria-label", `Copying ${name}`);
+    copyFeedback.textContent = `Copying ${name}…`;
+    try {
+      await navigator.clipboard.writeText(value);
+    } catch (cause) {
+      finishCopy(attempt, { kind: "manual", cause });
+      return;
+    }
+    finishCopy(attempt, { kind: "copied" });
+  });
+}
+    const timeFormat = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "medium" });
+    const localizeTimes = root => {
+      for (const time of root.querySelectorAll("time[datetime]:not([title], .run-start)")) {
+        time.title = time.textContent;
+        time.textContent = timeFormat.format(new Date(time.dateTime));
+      }
+    };
+    const header = document.querySelector(".report-header");
+    const sourceFrameSelector = ".frame-scroll > pre";
+    const updateSourceCue = frame => {
+      const canScrollRight = frame.scrollLeft < frame.scrollWidth - frame.clientWidth - 1;
+      frame.parentElement.toggleAttribute("data-more-code", canScrollRight);
+    };
+    const revealSourceFrames = root => {
+      for (const frame of root.querySelectorAll(sourceFrameSelector)) {
+        if (frame.clientWidth === 0) continue;
+        const caret = frame.querySelector(".giallo-caret-target");
+        if (caret) {
+          const gutter = frame.querySelector(".giallo-ln");
+          const gutterWidth = gutter.getBoundingClientRect().width;
+          const codeLeft = frame.getBoundingClientRect().left + frame.clientLeft + gutterWidth;
+          const codeWidth = frame.clientWidth - gutterWidth;
+          frame.scrollLeft += caret.getBoundingClientRect().left - codeLeft - codeWidth / 4;
+        }
+        updateSourceCue(frame);
+      }
+    };
+    document.addEventListener("scroll", event => {
+      if (event.target.matches?.(sourceFrameSelector)) updateSourceCue(event.target);
+    }, { capture: true, passive: true });
+    const stickyHeight = () => {
+      if (getComputedStyle(header).position === "sticky") return header.getBoundingClientRect().height;
+      return 0;
+    };
+    const measureHeader = () => document.documentElement.style.setProperty("--sticky-height", `${stickyHeight()}px`);
+    measureHeader();
+    new ResizeObserver(measureHeader).observe(header);
+    window.addEventListener("resize", () => {
+      measureHeader();
+      for (const frame of document.querySelectorAll(sourceFrameSelector)) updateSourceCue(frame);
+    });
+    // Capture the rendered order before evidence moves between a case and its problem row.
+    const matcherEvidence = Array.from(document.querySelectorAll("a.matcher-link"), (link, index) => {
+      link.dataset.matcherSource = String(index);
+      return { link, caseRow: link.closest("details.case") };
+    });
+    const cases = new Map();
+    for (const row of document.querySelectorAll(".case")) {
+      const body = row.querySelector(":scope > .case-body");
+      const detached = document.createDocumentFragment();
+      if (!row.open) detached.append(body);
+      cases.set(row.dataset.case, { row, body, detached });
+    }
+    localizeTimes(document);
+    const problems = [...document.querySelectorAll(".problem")];
+    for (const problem of problems) cases.get(problem.dataset.case).problem = problem;
+    const problemNavigation = header.querySelector(".problem-navigation");
+    const problemPosition = header.querySelector(".problem-position");
+    const visibleProblems = () => problems.filter(problem => !problem.hidden);
+    let activeProblem = null;
+    const updateProblemPosition = () => {
+      if (!problemNavigation) return;
+      const visible = visibleProblems();
+      for (const button of problemNavigation.querySelectorAll("button")) button.disabled = visible.length === 0;
+      const index = visible.indexOf(activeProblem);
+      let text;
+      if (visible.length === 0) text = "No problems match these filters";
+      else if (index >= 0) text = `Problem ${index + 1} of ${visible.length} · ${activeProblem.dataset.status}`;
+      else text = visible.length === 1 ? "1 problem" : `${visible.length} problems`;
+      if (problemPosition.textContent !== text) problemPosition.textContent = text;
+    };
+    const selectProblem = problem => {
+      if (activeProblem === problem) return;
+      activeProblem?.removeAttribute("aria-current");
+      activeProblem = problem;
+      activeProblem?.setAttribute("aria-current", "true");
+      updateProblemPosition();
+    };
+    const caseBodyIsVisible = disclosure =>
+      !disclosure.closest("[hidden]") && !disclosure.parentElement.closest("details:not([open])");
+    const reconcileCaseBody = (disclosure, open = disclosure.open) => {
+      const { body, detached } = cases.get(disclosure.dataset.case);
+      if (open && caseBodyIsVisible(disclosure)) {
+        if (body.parentElement !== disclosure) {
+          disclosure.append(body);
+          localizeTimes(body);
+          requestAnimationFrame(() => revealSourceFrames(body));
+        }
+      } else if (body.parentElement === disclosure) {
+        detached.append(body);
+      }
+    };
+    const openCaseBody = disclosure => {
+      const { row, problem } = cases.get(disclosure.dataset.case);
+      if (disclosure === row) {
+        if (problem?.open) problem.open = false;
+        if (activeProblem === problem) selectProblem(null);
+      } else {
+        if (row.open) row.open = false;
+        selectProblem(disclosure);
+      }
+      reconcileCaseBody(disclosure, true);
+    };
+    const refreshCaseBodies = () => {
+      for (const { row, problem } of cases.values()) {
+        reconcileCaseBody(row);
+        if (problem) reconcileCaseBody(problem);
+      }
+    };
+    const openOutputMatch = ({ row, problem }, streams, reveal) => {
+      const target = problem?.open && caseBodyIsVisible(problem) ? problem : row;
+      if (!caseBodyIsVisible(target)) return;
+      reveal(target);
+      openCaseBody(target);
+      for (const stream of streams) {
+        for (let disclosure = stream; disclosure !== target;
+            disclosure = disclosure.parentElement.closest("details")) {
+          reveal(disclosure);
+        }
+      }
+    };
+    const caseFiltering = cases.size ? bindCaseFiltering({
+      header, cases, refreshCaseBodies, openOutputMatch, selectionChanged: updateProblemPosition,
+    }) : null;
+    let pendingMatcherVisit = null;
+    let matcherArrival = history.state?.matcherArrival;
+    let matcherReturn;
+    document.addEventListener("click", event => {
+      const matcherLink = event.target.closest("a.matcher-link");
+      if (matcherLink && matcherLink.hash !== location.hash &&
+          !event.defaultPrevented && event.button === 0 &&
+          !event.altKey && !event.ctrlKey && !event.metaKey && !event.shiftKey) {
+        const visit = crypto.getRandomValues(new Uint32Array(4)).join("-");
+        const matcherDeparture = {
+          visit,
+          source: matcherLink.dataset.matcherSource,
+          view: matcherLink.closest("details.problem") ? "problem" : "original",
+        };
+        history.replaceState({ ...history.state, matcherDeparture }, "");
+        pendingMatcherVisit = { visit, hash: matcherLink.hash };
+      }
+      const summary = event.target.closest("details[data-case] > summary");
+      if (summary && !summary.parentElement.open && !event.defaultPrevented) {
+        openCaseBody(summary.parentElement);
+      }
+    });
+    const trackMatcherEntry = () => {
+      const visit = pendingMatcherVisit;
+      pendingMatcherVisit = null;
+      if (visit?.hash === location.hash) {
+        history.replaceState({
+          ...history.state, matcherArrival: visit.visit, matcherDeparture: undefined,
+        }, "");
+        matcherArrival = visit.visit;
+        return;
+      }
+      const { matcherDeparture, matcherArrival: nextArrival } = history.state ?? {};
+      const origin = matcherDeparture?.visit === matcherArrival ? matcherDeparture : undefined;
+      matcherArrival = nextArrival;
+      return origin;
+    };
+    const restoreMatcherOrigin = origin => {
+      const evidence = matcherEvidence[origin.source];
+      if (!evidence) return;
+      const { link, caseRow } = evidence;
+      if (caseRow) {
+        const row = origin.view === "problem" ? cases.get(caseRow.dataset.case).problem : caseRow;
+        openDisclosures(row);
+        openCaseBody(row);
+      }
+      openDisclosures(link);
+      if (!link.isConnected) return;
+      link.focus({ preventScroll: true });
+      const bounds = link.getBoundingClientRect();
+      if (bounds.top < stickyHeight() || bounds.bottom > window.innerHeight) {
+        link.scrollIntoView({ block: "center" });
+      }
+    };
+    window.addEventListener("popstate", () => {
+      const origin = trackMatcherEntry();
+      // A query change can return without a fragment event. Otherwise the native
+      // fragment navigation finishes before hashchange and may move focus.
+      const focusEvent = caseFiltering?.restore() ? "popstate" : "hashchange";
+      matcherReturn = origin && { origin, focusEvent };
+      if (matcherReturn?.focusEvent === "popstate") restoreMatcherOrigin(origin);
+    });
+    window.addEventListener("hashchange", event => {
+      if (new URL(event.newURL).hash !== location.hash) return;
+      if (pendingMatcherVisit) trackMatcherEntry();
+      const returning = matcherReturn;
+      matcherReturn = undefined;
+      if (returning && history.state?.matcherDeparture?.visit === returning.origin.visit) {
+        if (returning.focusEvent === "hashchange") restoreMatcherOrigin(returning.origin);
+        return;
+      }
+      const entry = caseAtFragment(cases);
+      if (entry) {
+        caseFiltering.allowLinkedCase(entry);
+        revealCase(entry.row);
+      }
+    });
+    const openDisclosures = target => {
+      for (let disclosure = target.closest("details"); disclosure;
+          disclosure = disclosure.parentElement.closest("details")) {
+        disclosure.open = true;
+      }
+    };
+    const revealCase = target => {
+      openDisclosures(target);
+      openCaseBody(target);
+      measureHeader();
+      const summary = target.querySelector(":scope > summary");
+      summary.focus({ preventScroll: true });
+      summary.scrollIntoView({ block: "start" });
+    };
+    document.addEventListener("toggle", event => {
+      const disclosure = event.target;
+      if (disclosure.matches("details.failure-source")) {
+        if (disclosure.open) revealSourceFrames(disclosure);
+        return;
+      }
+      if (disclosure.matches("details.group, details.problem-scenario")) {
+        for (const row of disclosure.querySelectorAll("details[data-case][open]")) reconcileCaseBody(row);
+        return;
+      }
+      if (!disclosure.matches("details[data-case]")) return;
+      if (disclosure.open) {
+        openCaseBody(disclosure);
+      } else {
+        reconcileCaseBody(disclosure);
+        if (activeProblem === disclosure) selectProblem(null);
+      }
+    }, { capture: true });
+    const jumpProblem = direction => {
+      const visible = visibleProblems();
+      if (visible.length === 0) return;
+      let current = visible.indexOf(activeProblem);
+      let index;
+      switch (direction) {
+        case "next":
+          index = (current + 1) % visible.length;
+          break;
+        case "previous":
+          if (current < 0) current = 0;
+          index = (current + visible.length - 1) % visible.length;
+          break;
+      }
+      revealCase(visible.at(index));
+    };
+    if (problemNavigation) {
+      problemNavigation.querySelector(".problem-previous").addEventListener("click", () => jumpProblem("previous"));
+      problemNavigation.querySelector(".problem-next").addEventListener("click", () => jumpProblem("next"));
+    }
+    document.addEventListener("keydown", event => {
+      if (!caseFiltering?.shortcutsEnabled() || event.ctrlKey || event.metaKey || event.altKey ||
+          event.target.closest("input, textarea, select, [contenteditable]:not([contenteditable='false'])")) return;
+      switch (event.key) {
+        case "/":
+          event.preventDefault();
+          caseFiltering.search.focus();
+          break;
+        case "j":
+          if (event.shiftKey) return;
+          event.preventDefault();
+          jumpProblem("next");
+          break;
+        case "k":
+          if (event.shiftKey) return;
+          event.preventDefault();
+          jumpProblem("previous");
+          break;
+      }
+    });
+    const initialCase = caseAtFragment(cases);
+    caseFiltering?.restore(initialCase);
+    if (initialCase) revealCase(initialCase.row);
+    bindReportClipboard();  </script>
+</body>
+</html>
