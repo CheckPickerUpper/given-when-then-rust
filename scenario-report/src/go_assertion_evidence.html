@@ -1,0 +1,13 @@
+{%- import "run_evidence.html" as evidence -%}
+{%- for assertion in assertions %}
+{%- let detail = self::assertion_detail(assertion) -%}
+<div class="expectation">
+  <p class="reason">{{ detail.summary }}</p>
+  {{ evidence::go_matcher(detail.comparison.matcher, detail.comparison.polarity) }}
+  {{ evidence::expectation_values_block(self::expectation_values(detail.comparison)) }}
+  {%- if let Some(line) = detail.position.source_line() %}
+  <p class="failure-position-file"><code>{{ line.file }}:{{ line.line }}</code></p>
+  {%- endif %}
+  {{ self.source_html(detail)? }}
+</div>
+{%- endfor %}

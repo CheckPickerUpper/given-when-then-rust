@@ -1,0 +1,39 @@
+{%- macro code_frame(framed, caption) -%}
+{{ self.frame_html(framed, *caption)? }}
+{%- endmacro -%}
+
+{%- macro location_frames(position, call_site) -%}
+{{ code_frame(position, FrameCaption::Primary) }}
+{%- match call_site %}
+{%- when StepCallSite::InStep %}
+{%- when StepCallSite::Called(called) %}
+{{ code_frame(called, FrameCaption::Called) }}
+{%- when StepCallSite::NotFound(reason) %}
+<p class="frame-gap">{{ self::missing_call_site_text(reason, *self.runner) }}</p>
+{%- endmatch %}
+{%- endmacro -%}
+
+{%- macro evidence_frames(location) -%}
+{%- match location %}
+{%- when EvidenceLocation::Assertion(assertion) %}
+{{ location_frames(assertion.position, assertion.call_site) }}
+{%- when EvidenceLocation::NativeAssertion { position, call_site } %}
+{{ location_frames(position, call_site) }}
+{%- when EvidenceLocation::Callback(position) %}
+{{ code_frame(position, FrameCaption::Primary) }}
+{%- when EvidenceLocation::StepDeclaration(position) %}
+{{ code_frame(position, FrameCaption::StepDeclaration) }}
+{%- when EvidenceLocation::Panic(panic_location) %}
+{%- match panic_location %}
+{%- when PanicLocation::At { position, call_site } %}
+{{ location_frames(position, call_site) }}
+{%- when PanicLocation::Missing(reason) %}
+<p class="frame-gap">{{ self::missing_panic_location_text(**reason) }}</p>
+{%- endmatch %}
+{%- endmatch %}
+{%- endmacro -%}
+
+<details class="failure-source">
+  <summary>{{ location.disclosure_label() }}</summary>
+  {{ evidence_frames(location) }}
+</details>

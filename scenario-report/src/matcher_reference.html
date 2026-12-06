@@ -1,0 +1,28 @@
+{%- macro details(catalog) -%}
+<details class="run-details matcher-reference" id="matchers">
+  <summary>Matchers</summary>
+  {%- match catalog %}
+  {%- when MatcherCatalog::Recorded { matchers } %}
+  <dl class="values">
+    {%- for matcher in matchers %}
+    <div id="matcher-{{ loop.index }}" tabindex="-1">
+      <dt>{{ matcher.description.name }}</dt>
+      <dd>
+        <p>{{ matcher.description.explanation }}</p>
+        {{ self.matcher_example_html(matcher.description.example.as_str())? }}
+        {%- for source in matcher.sources %}
+        {%- if source.is_project_declaration() %}
+        <p class="failure-position-file">{%- if loop.first %}Description source · {% endif %}<code>{{ source }}</code></p>
+        {%- endif %}
+        {%- endfor %}
+      </dd>
+    </div>
+    {%- else %}
+    <div><dt>Matcher catalog</dt><dd>No matcher descriptions were recorded.</dd></div>
+    {%- endfor %}
+  </dl>
+  {%- when MatcherCatalog::NotRecorded %}
+  <p class="case-evidence">This report predates matcher catalogs.</p>
+  {%- endmatch %}
+</details>
+{%- endmacro -%}

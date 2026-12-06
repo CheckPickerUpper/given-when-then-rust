@@ -1,0 +1,22 @@
+[package]
+name = "given-when-then-macros"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Scenario catalog and native Rust test generation"
+publish = false
+repository = "https://github.com/CheckPickerUpper/given-when-then-rust"
+readme = "../README.md"
+include = ["/src/**", "/LICENSE-APACHE", "/LICENSE-MIT"]
+
+[lib]
+proc-macro = true
+
+[dependencies]
+given-when-then-names = { path = "../scenario-names", version = "0.1.0" }
+proc-macro2 = "1.0"
+quote = "1.0"
+syn = { version = "3.0", features = ["full", "visit", "visit-mut"] }
+
+[lints]
+workspace = true

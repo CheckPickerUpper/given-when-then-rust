@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="5" skipped="0" failures="2" errors="0" uuid="9fedebb8-73a3-492f-a1da-6c122841234b" timestamp="2026-11-20T21:55:16.805-05:00" time="0.008">
+    <testsuite name="given-when-then::checkout_scenarios" tests="5" skipped="0" errors="0" failures="2">
+        <testcase name="scenario_checkout_dempty_uorder" classname="given-when-then::checkout_scenarios" timestamp="2026-11-20T21:55:16.805-05:00" time="0.003"/>
+        <testcase name="catalog_lists_the_checkout_rule_and_scenario_in_declaration_order" classname="given-when-then::checkout_scenarios" timestamp="2026-11-20T21:55:16.805-05:00" time="0.003"/>
+        <testcase name="an_example_keeps_its_fields_in_the_order_they_are_declared" classname="given-when-then::checkout_scenarios" timestamp="2026-11-20T21:55:16.805-05:00" time="0.004"/>
+        <testcase name="scenario_checkout_dmember_udiscount_example_large_order" classname="given-when-then::checkout_scenarios" timestamp="2026-11-20T21:55:16.805-05:00" time="0.003">
+            <failure message="thread &apos;scenario_checkout_dmember_udiscount_example_large_order&apos; (3773938) panicked at tests/checkout_scenarios.rs:31:62" type="test failure with exit code 101">thread &apos;scenario_checkout_dmember_udiscount_example_large_order&apos; (3773938) panicked at tests/checkout_scenarios.rs:31:62:
+assertion `left == right` failed
+  left: 2500
+ right: 2501
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</failure>
+            <system-out>
+running 1 test
+receipt discount 2500
+test scenario_checkout_dmember_udiscount_example_large_order ... FAILED
+
+failures:
+
+failures:
+    scenario_checkout_dmember_udiscount_example_large_order
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+
+</system-out>
+            <system-err>
+thread &apos;scenario_checkout_dmember_udiscount_example_large_order&apos; (3773938) panicked at tests/checkout_scenarios.rs:31:62:
+assertion `left == right` failed
+  left: 2500
+ right: 2501
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+</system-err>
+        </testcase>
+        <testcase name="scenario_checkout_dmember_udiscount_example_standard_order" classname="given-when-then::checkout_scenarios" timestamp="2026-11-20T21:55:16.805-05:00" time="0.003">
+            <failure message="thread &apos;scenario_checkout_dmember_udiscount_example_standard_order&apos; (3773939) panicked at tests/checkout_scenarios.rs:31:62" type="test failure with exit code 101">thread &apos;scenario_checkout_dmember_udiscount_example_standard_order&apos; (3773939) panicked at tests/checkout_scenarios.rs:31:62:
+assertion `left == right` failed
+  left: 1000
+ right: 1001
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace</failure>
+            <system-out>
+running 1 test
+receipt discount 1000
+test scenario_checkout_dmember_udiscount_example_standard_order ... FAILED
+
+failures:
+
+failures:
+    scenario_checkout_dmember_udiscount_example_standard_order
+
+test result: FAILED. 0 passed; 1 failed; 0 ignored; 0 measured; 6 filtered out; finished in 0.00s
+
+</system-out>
+            <system-err>
+thread &apos;scenario_checkout_dmember_udiscount_example_standard_order&apos; (3773939) panicked at tests/checkout_scenarios.rs:31:62:
+assertion `left == right` failed
+  left: 1000
+ right: 1001
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+</system-err>
+        </testcase>
+    </testsuite>
+</testsuites>

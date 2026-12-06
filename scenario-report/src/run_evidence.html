@@ -1,0 +1,383 @@
+{%- macro expectation_values_block(values) -%}
+{%- match values -%}
+{%- when ExpectationValues::Separate { expected, received } %}
+<dl class="comparison-values">
+  <div class="expected"><dt>Expected</dt><dd><pre>{{ expected }}</pre></dd></div>
+  <div class="received"><dt>Received</dt><dd><pre>{{ received }}</pre></dd></div>
+</dl>
+{%- when ExpectationValues::Words { changes, .. } %}
+<dl class="comparison-values word-diff">
+  <div class="expected"><dt>Expected</dt><dd><pre>{{ assertion_words(changes, ChangeTag::Delete) }}</pre></dd></div>
+  <div class="received"><dt>Received</dt><dd><pre>{{ assertion_words(changes, ChangeTag::Insert) }}</pre></dd></div>
+</dl>
+{%- when ExpectationValues::Lines { lines } %}
+<p class="diff-legend"><span class="expected">- Expected</span> <span class="received">+ Received</span></p>
+<pre class="expectation-diff">{%- for line in lines -%}
+{%- match line.kind -%}
+{%- when ChangeTag::Equal -%}{{ diff_line("unchanged", " ", line) }}
+{%- when ChangeTag::Delete -%}{{ diff_line("expected", "-", line) }}
+{%- when ChangeTag::Insert -%}{{ diff_line("received", "+", line) }}
+{%- endmatch -%}
+{%- endfor -%}</pre>
+{%- endmatch %}
+{%- endmacro -%}
+
+{%- macro diff_line(kind, sign, line) -%}
+<span class="diff-line {{ kind }}"><span class="diff-sign">{{ sign }}</span><span class="diff-value">{{ line.text }}</span></span>{{ "\n" }}{{ line_ending_note(line.ending) }}
+{%- endmacro -%}
+
+{%- macro line_ending_note(ending) -%}
+{%- if let Some(label) = ending %} <small class="line-ending-note">{{ label }}</small>{%- endif -%}
+{%- endmacro -%}
+
+{%- macro matcher_reference_link(link) -%}
+<a class="matcher-link" href="#matcher-{{ link.number }}">{{ link.name }}</a>
+{%- endmacro -%}
+
+{%- macro matcher_link(id) -%}
+{%- if let Some(link) = self.matcher_link(id) %}
+{{ matcher_reference_link(link) }}
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro comparison_call(failure, intent) -%}
+{%- if let TestRunner::Lune = self.report.run.runner %}
+<p class="expectation-call"><code>{{ self::luau_assertion_call(failure.matcher, failure.polarity, *intent) }}</code></p>
+{%- else %}
+<p class="expectation-call"><code>{{ failure.call(*intent) }}</code></p>
+{%- endif %}
+{{ matcher_link(failure.matcher) }}
+{%- endmacro -%}
+
+{%- macro go_matcher(matcher, polarity) -%}
+{%- if let Some(link) = self.matcher_link(matcher) %}
+<p class="expectation-call">{{ matcher_reference_link(link) }}{%- if let AssertionPolarity::Negated = polarity %} · Negated{% endif %}</p>
+{%- else %}
+<p class="expectation-call">{{ self::native_matcher_text(matcher, polarity) }}</p>
+{%- endif %}
+{%- endmacro -%}
+
+{%- macro expected_failure_message(expected_failure) -%}
+{%- let failure = expected_failure.failure -%}
+<div class="expectation">
+  {%- if expected_failure.location.position.point().is_some() %}
+  {{ comparison_call(failure, AssertionIntent::ExpectedToFail) }}
+  {%- else %}
+  {{ go_matcher(failure.matcher, failure.polarity) }}
+  {%- endif %}
+  {{ expectation_values_block(self::expectation_values(failure)) }}
+</div>
+{%- endmacro -%}
+
+{%- macro unexpected_pass_message(unexpected_pass) -%}
+{%- let assertion = unexpected_pass.assertion -%}
+<div class="expectation unexpected-pass">
+  {%- if unexpected_pass.location.position.point().is_some() %}
+  {%- if let TestRunner::Lune = self.report.run.runner %}
+  <p class="unexpected-pass-note"><code>{{ self::luau_assertion_call(assertion.matcher, assertion.polarity, AssertionIntent::ExpectedToFail) }}</code> passed unexpectedly. Remove <code>.failing(thenCase)</code> if this behavior is now implemented.</p>
+  {%- else %}
+  <p class="unexpected-pass-note"><code>{{ assertion.call() }}</code> passed unexpectedly. Remove <code>.failing()</code> if this behavior is now implemented.</p>
+  {%- endif %}
+  {{ matcher_link(assertion.matcher) }}
+  {%- else %}
+  <p class="unexpected-pass-note">The Go comparison marked to fail passed.</p>
+  {{ go_matcher(assertion.matcher, assertion.polarity) }}
+  {%- endif %}
+  <dl class="comparison-values">
+    <div><dt>Expected</dt><dd><pre>{{ assertion.expected }}</pre></dd></div>
+    <div><dt>Received</dt><dd><pre>{{ assertion.received }}</pre></dd></div>
+  </dl>
+</div>
+{%- endmacro -%}
+
+{%- macro panic_message(message) -%}
+{%- match self::panic_display(message) -%}
+{%- when PanicDisplay::Plain { text } -%}
+<pre class="panic-message">{{ text }}</pre>
+{%- when PanicDisplay::Assertion { header, changes } -%}
+<div class="assertion">
+  <pre class="assertion-header">{{ header }}</pre>
+  <dl class="comparison-values">
+    <div><dt>left</dt><dd><pre>{{ assertion_words(changes, ChangeTag::Delete) }}</pre></dd></div>
+    <div><dt>right</dt><dd><pre>{{ assertion_words(changes, ChangeTag::Insert) }}</pre></dd></div>
+  </dl>
+</div>
+{%- when PanicDisplay::Expectation(failure) -%}
+<div class="expectation">
+  {{ comparison_call(failure, AssertionIntent::Required) }}
+  {{ expectation_values_block(self::expectation_values(failure)) }}
+</div>
+{%- when PanicDisplay::Refused(refusal) -%}
+<div class="expectation">
+  {{ comparison_call(refusal.comparison, refusal.intent) }}
+  <p class="reason">{{ refusal.reason }}</p>
+  {{ expectation_values_block(self::expectation_values(refusal.comparison)) }}
+</div>
+{%- endmatch -%}
+{%- endmacro -%}
+
+{%- macro assertion_words(changes, marked) -%}
+{%- for change in changes -%}
+{%- match change.kind -%}
+{%- when ChangeTag::Equal -%}{{ change.text }}
+{%- when ChangeTag::Delete -%}
+{%- if marked == ChangeTag::Delete -%}<mark>{{ change.text }}</mark>{%- endif -%}
+{%- when ChangeTag::Insert -%}
+{%- if marked == ChangeTag::Insert -%}<mark>{{ change.text }}</mark>{%- endif -%}
+{%- endmatch -%}
+{%- endfor -%}
+{%- endmacro -%}
+
+{%- macro attempt_line(attempt) -%}
+{%- let attempt_kind = self::attempt_status(attempt) -%}
+<p class="attempt">
+  <span class="attempt-outcome" data-status="{{ attempt_kind }}"><span class="mark" aria-hidden="true"></span>
+  {%- match attempt.record.outcome %}
+  {%- when AttemptOutcome::Panicked(panic) %}
+  {%- match panic.step %}
+  {%- when PanicStep::BeforeGiven %}
+  {{- attempt.record.outcome }} before Given
+  {%- when PanicStep::InStep(step) %}
+  {{- attempt.record.outcome }} at {{ step }}
+  {%- endmatch %}
+  {%- when AttemptOutcome::UnexpectedPass(unexpected_pass) %}
+  {{- attempt_kind }} at {{ RecordedStep::then(*unexpected_pass.step) }}
+  {%- when AttemptOutcome::NotYetProven(expected_failure) %}
+  {{- attempt_kind }} at {{ RecordedStep::then(*expected_failure.step) }}
+  {%- when AttemptOutcome::Passed | AttemptOutcome::Skipped { .. } | AttemptOutcome::Failed { .. } %}
+  {{- attempt_kind }}
+  {%- endmatch -%}
+  </span>
+  · <span class="duration">{{ self::duration_text(*attempt.record.duration) }}</span>
+  · <time datetime="{{ attempt.record.completed_at }}">{{ self::time_text(*attempt.record.completed_at) }}</time>
+  · <code>{{ attempt.file }}</code>
+</p>
+{%- for observed in attempt.gleam_panics %}
+<details class="failure-source">
+  <summary>Panic matched in {{ observed.step }}</summary>
+  <p class="reason">{{ observed.message }}</p>
+  <dl class="values">
+    <div><dt>Panic</dt><dd><code>{{ observed.file }}:{{ observed.line }}</code></dd></div>
+    <div><dt>Check</dt><dd><code>{{ observed.check }}</code></dd></div>
+  </dl>
+</details>
+{%- endfor %}
+{%- endmacro -%}
+
+{%- macro attempt_diagnostic(attempt) -%}
+{%- match attempt.record.outcome %}
+{%- when AttemptOutcome::Failed { failure } %}
+<p class="reason">{{ self::native_failure_reason(failure) }}</p>
+{{ self.native_assertions_html(self::native_failure_assertions(failure))? }}
+{%- if let NativeFailure::StepFailed { trace, .. } = failure.as_ref() %}
+{%- if let Some(trace) = trace.observed() %}
+{{ self::callback_stack_html(trace)? }}
+{{ outside_case_output_link() }}
+{%- endif %}
+{%- endif %}
+{%- when AttemptOutcome::Panicked(panic) %}
+{{ panic_message(panic.message) }}
+{%- when AttemptOutcome::UnexpectedPass(unexpected_pass) %}
+{{ unexpected_pass_message(unexpected_pass) }}
+{%- when AttemptOutcome::NotYetProven(expected_failure) %}
+{{ expected_failure_message(expected_failure) }}
+{%- when AttemptOutcome::Passed %}
+{%- when AttemptOutcome::Skipped { reason } %}
+<p class="reason">{{ reason }}</p>
+{%- endmatch %}
+{%- endmacro -%}
+
+{%- macro source_position(location) -%}
+{%- if let Some(framed) = self::evidence_position(location) %}
+{%- if let Some(line) = framed.source_line() %}
+<p class="failure-position-file">{%- if let EvidenceLocation::StepDeclaration(_) = location %}Step declaration · {% endif -%}<code>{{ line.file }}:{{ line.line }}</code></p>
+{%- endif %}
+{%- endif %}
+{%- endmacro -%}
+
+{%- macro output_stream(kind, printed) -%}
+{%- match kind -%}
+{%- when OutputStream::Stdout -%}{{ named_output_stream("stdout", printed, OutputAnchor::Inline) }}
+{%- when OutputStream::Stderr -%}{{ named_output_stream("stderr", printed, OutputAnchor::Inline) }}
+{%- endmatch -%}
+{%- endmacro -%}
+
+{%- macro output_anchor(anchor) -%}
+{%- match anchor -%}
+{%- when OutputAnchor::Inline -%}
+{%- when OutputAnchor::GoOutsideCases %} id="{{ self::GO_OUTSIDE_CASE_OUTPUT_ID }}" tabindex="-1"
+{%- endmatch -%}
+{%- endmacro -%}
+
+{%- macro named_output_stream(label, printed, anchor) -%}
+<details class="output-stream">
+<summary>{{ label }} · {{ self::output_line_count_text(*printed.line_count) }}</summary>
+{%- match printed.colour %}
+{%- when OutputColour::Coloured { html } %}
+<pre class="test-output"{{ output_anchor(anchor) }}>{{ html }}</pre>
+{%- when OutputColour::Uncoloured { text, source } %}
+<pre class="test-output"{{ output_anchor(anchor) }}>{{ text }}</pre>
+<p class="output-gap">Could not colour this output: {{ source }}</p>
+{%- endmatch %}
+</details>
+{%- endmacro -%}
+
+{%- macro kept_stream_empty(kept) -%}
+<p class="output-gap">The kept {{ kept.to_string().to_lowercase() }} contained no test prints. {{ self::missing_stream_text(**kept) }}</p>
+{%- endmacro -%}
+
+{%- macro captured_output(streams) -%}
+{%- match streams %}
+{%- when PrintedStreams::Nothing %}
+<p class="output-gap">The test printed nothing.</p>
+{%- when PrintedStreams::Printed { first, rest } %}
+{{ output_stream(first.stream, first.output) }}
+{%- for stream in rest %}
+{{ output_stream(stream.stream, stream.output) }}
+{%- endfor %}
+{%- endmatch %}
+{%- endmacro -%}
+
+{%- macro kept_stream_output(kept, prints) -%}
+{%- match prints %}
+{%- when StreamPrints::Nothing %}
+{{ kept_stream_empty(kept) }}
+{%- when StreamPrints::Printed { output } %}
+{{ output_stream(kept, output) }}
+<p class="output-gap">{{ self::missing_stream_text(**kept) }}</p>
+{%- endmatch %}
+{%- endmacro -%}
+
+{%- macro outside_case_output_link() -%}
+{%- if let StreamPrints::Printed { .. } = self.outside_case_output %}
+<p class="path"><a class="run-output-link" href="#{{ self::GO_OUTSIDE_CASE_OUTPUT_ID }}">{{ self::GO_OUTSIDE_CASE_OUTPUT_LABEL }}</a></p>
+{%- endif %}
+{%- endmacro -%}
+
+{%- macro output_gap(reason) -%}
+<p class="output-gap">{{ self::output_gap_text(reason) }}</p>
+{%- endmacro -%}
+
+{%- macro test_output(output) -%}
+{%- match output %}
+{%- when PrintedOutput::Merged { prints } %}
+{{ merged_test_output(prints) }}
+{%- when PrintedOutput::Captured { streams } %}
+{{ captured_output(streams) }}
+{%- when PrintedOutput::OneStream { kept, prints } %}
+{{ kept_stream_output(kept, prints) }}
+{%- when PrintedOutput::NotKept %}
+<p class="output-gap">nextest kept no output for this test</p>
+{%- when PrintedOutput::NotCaptured { reason } %}
+{{ output_gap(reason) }}
+{%- when PrintedOutput::Unassigned %}
+<p class="output-gap">See Unassigned JUnit output for the recorded streams.</p>
+{%- endmatch %}
+{%- endmacro -%}
+
+{%- macro merged_test_output(prints) -%}
+{%- match prints %}
+{%- when StreamPrints::Nothing %}
+<p class="output-gap">The test printed nothing.</p>
+{%- when StreamPrints::Printed { output } %}
+{{ named_output_stream("Test output", output, OutputAnchor::Inline) }}
+{%- endmatch %}
+{%- endmacro -%}
+
+{%- macro go_run_output(label, text) -%}
+{%- if let StreamPrints::Printed { output } = self::colour_stream(Cow::Borrowed(text)) %}
+{{ named_output_stream(label, output, OutputAnchor::Inline) }}
+{%- endif %}
+{%- endmacro -%}
+
+{%- macro raw_junit_output(output) -%}
+{%- match output %}
+{%- when JunitOutput::Captured { stdout, stderr } %}
+{{ captured_output(self::printed_streams(Cow::Borrowed(stdout), Cow::Borrowed(stderr))) }}
+{%- when JunitOutput::OneStream { kept, text } %}
+{{ kept_stream_output(kept, self::colour_stream(Cow::Borrowed(text))) }}
+{%- when JunitOutput::NotKept %}
+<p class="output-gap">Nextest kept no output for this entry.</p>
+{%- endmatch %}
+{%- endmacro -%}
+
+{%- macro junit_attempts(attempts) -%}
+<ol class="attempts">
+  {%- for attempt in attempts.earlier.iter() %}
+  <li><p class="attempt">JUnit attempt {{ loop.index }} · {{ attempt.result }}</p>{{ raw_junit_output(attempt.output) }}</li>
+  {%- endfor %}
+  <li><p class="attempt">JUnit attempt {{ attempts.earlier.len() + 1 }} · {{ attempts.latest.result }}</p>{{ raw_junit_output(attempts.latest.output) }}</li>
+</ol>
+{%- endmacro -%}
+
+{%- macro unassigned_capture(path, capture) -%}
+<p class="path"><code>{{ path }}</code></p>
+{%- match capture %}
+{%- when JunitCapture::Completed(attempts) %}
+{{ junit_attempts(attempts) }}
+{%- when JunitCapture::Skipped { output } %}
+{{ raw_junit_output(output) }}
+{%- endmatch %}
+{%- endmacro -%}
+
+{%- macro unassigned_output(output) -%}
+<details class="case-details">
+  <summary>Unassigned JUnit output</summary>
+  {%- match output %}
+  {%- when UnassignedOutput::Mismatched(refusal) %}
+  <p class="reason">{{ refusal.reason }}</p>
+  {{ unassigned_capture(refusal.path, refusal.capture) }}
+  {%- when UnassignedOutput::Incomplete { path, capture } %}
+  {{ unassigned_capture(path, capture) }}
+  {%- when UnassignedOutput::RejectedFlaky(attempts) %}
+  {{ junit_attempts(attempts) }}
+  {%- endmatch %}
+</details>
+{%- endmacro -%}
+
+{%- macro unmatched_attempts(attempts) -%}
+<ol class="attempts">
+  {%- for attempt in attempts %}
+  <li>
+    {%- match attempt.record.case %}
+    {%- when ScenarioCase::Single { behavior } %}
+    <p class="attempt-case"><code>{{ behavior }}</code></p>
+    {%- when ScenarioCase::Example { behavior, key } %}
+    <p class="attempt-case"><code>{{ behavior }}</code> · example <code>{{ key }}</code></p>
+    {%- endmatch %}
+    {{ attempt_line(attempt) }}
+    {{ attempt_diagnostic(attempt) }}
+  </li>
+  {%- endfor %}
+</ol>
+{%- endmacro -%}
+
+{%- macro read_errors(issues) -%}
+<ol class="evidence-list">
+  {%- for issue in issues %}
+  <li>
+    <p><strong>{{ issue }}</strong></p>
+    <dl class="values">
+      {%- match issue %}
+      {%- when AttemptReadIssue::Directory { directory, error, elapsed } | AttemptReadIssue::DirectoryEntry { directory, error, elapsed } %}
+      <div><dt>Directory</dt><dd><code>{{ directory }}</code></dd></div>
+      <div><dt>Error</dt><dd>{{ error }}</dd></div>
+      <div><dt>Read time</dt><dd>{{ self::duration_text(**elapsed) }}</dd></div>
+      {%- when AttemptReadIssue::FileName { directory, name, elapsed } %}
+      <div><dt>Directory</dt><dd><code>{{ directory }}</code></dd></div>
+      <div><dt>File name</dt><dd><code>{{ name }}</code></dd></div>
+      <div><dt>Read time</dt><dd>{{ self::duration_text(**elapsed) }}</dd></div>
+      {%- when AttemptReadIssue::OpenFile { file, error, elapsed } %}
+      <div><dt>Result file</dt><dd><code>{{ file }}</code></dd></div>
+      <div><dt>Error</dt><dd>{{ error }}</dd></div>
+      <div><dt>Read time</dt><dd>{{ self::duration_text(**elapsed) }}</dd></div>
+      {%- when AttemptReadIssue::DecodeFile { file, line, column, error, elapsed } %}
+      <div><dt>Result file</dt><dd><code>{{ file }}</code> (line {{ line }}, column {{ column }})</dd></div>
+      <div><dt>Error</dt><dd>{{ error }}</dd></div>
+      <div><dt>Read time</dt><dd>{{ self::duration_text(**elapsed) }}</dd></div>
+      {%- endmatch %}
+    </dl>
+  </li>
+  {%- endfor %}
+</ol>
+{%- endmacro -%}

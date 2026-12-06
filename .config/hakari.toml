@@ -1,0 +1,12 @@
+hakari-package = "workspace-hack"
+dep-format-version = "4"
+resolver = "3"
+
+[final-excludes]
+workspace-members = [
+    "cargo-given-when-then",
+    "given-when-then",
+    "given-when-then-macros",
+    "given-when-then-names",
+    "given-when-then-report",
+]

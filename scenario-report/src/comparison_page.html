@@ -1,0 +1,354 @@
+{%- macro run_identity(label, run) %}
+<div class="compared-run">
+  <dt>{{ label }}</dt>
+  <dd><time datetime="{{ run.started_at }}">{{ self::time_text(*run.started_at) }}</time></dd>
+  <dd class="run-id">{{ run.id }}</dd>
+  <dd>{{ self::runner_exit_text(run.exit) }}</dd>
+</div>
+{%- endmacro -%}
+
+{%- macro case_status(label, entry) %}
+<span class="compared-status">
+  <span class="comparison-label">{{ label }}</span>
+  {%- match entry %}
+  {%- when Some with (case) %}
+  <span class="compared-status-label" data-status="{{ case.status }}"><span class="mark" aria-hidden="true"></span>{{ case.status }}</span>
+  {%- if let OutcomeDetail::Matcher { expectation: MatcherEvidence::Mismatch { comparison, .. } } = &case.detail %}
+  <span class="compared-summary-values">
+    <span>Expected <code>{{ self::compact_comparison_value(comparison.expected) }}</code></span>
+    <span>Received <code>{{ self::compact_comparison_value(comparison.received) }}</code></span>
+  </span>
+  {%- endif %}
+  {%- when None %}
+  <span class="compared-status-label missing">Absent</span>
+  {%- endmatch %}
+</span>
+{%- endmacro -%}
+
+{%- macro step_class(annotation) -%}
+{%- match annotation -%}
+{%- when StepAnnotation::Failed %} class="compared-failed-step"
+{%- when StepAnnotation::Marked %} class="compared-marked-step"
+{%- when StepAnnotation::Interrupted | StepAnnotation::NotReached | StepAnnotation::Unverified %} class="compared-not-reached"
+{%- when StepAnnotation::None -%}
+{%- endmatch -%}
+{%- endmacro -%}
+
+{%- macro step_disposition(annotation) -%}
+{%- match annotation %}
+{%- when StepAnnotation::Interrupted %} <span class="not-reached">Interrupted</span>
+{%- when StepAnnotation::NotReached %} <span class="not-reached">Not reached</span>
+{%- when StepAnnotation::Unverified %} <span class="not-reached">Unverified</span>
+{%- when StepAnnotation::Failed | StepAnnotation::Marked | StepAnnotation::None %}
+{%- endmatch -%}
+{%- endmacro -%}
+
+{%- macro steps(sentences, outcome) %}
+<dl class="compared-steps">
+  {%- for step in sentences.ordered() %}
+  {%- let annotation = self::annotate_step(step.recorded.address(), *outcome) %}
+  <div{{ step_class(annotation) }}>
+    <dt>{{ step.recorded.label() }}</dt><dd>{{ step.content }}{{ step_disposition(annotation) }}</dd>
+  </div>
+  {%- endfor %}
+</dl>
+{%- endmacro -%}
+
+{%- macro compared_values(values) %}
+{%- match values %}
+{%- when Value::Object with (fields) %}
+  {%- if fields.is_empty() %}
+  <code>{{ values }}</code>
+  {%- else %}
+  <dl class="compared-facts compared-values">
+    {%- for (name, value) in fields %}
+    <div><dt>{{ name }}</dt><dd><code>{{ value }}</code></dd></div>
+    {%- endfor %}
+  </dl>
+  {%- endif %}
+{%- when Value::Null | Value::Bool(_) | Value::Number(_) | Value::String(_) | Value::Array(_) %}
+<code>{{ values }}</code>
+{%- endmatch %}
+{%- endmacro -%}
+
+{%- macro matcher_values(expected, received, call, mismatch) %}
+<dl class="compared-expectation"{% if mismatch %} data-mismatch{% endif %}>
+  <div><dt>Expected</dt><dd><code>{{ expected }}</code></dd></div>
+  <div class="compared-received"><dt>Received</dt><dd><code>{{ received }}</code></dd></div>
+</dl>
+<p class="compared-matcher"><code>{{ call }}</code></p>
+{%- endmacro -%}
+
+{%- macro comparison_output(output) %}
+{%- if let Some(text) = output %}
+{%- if !text.is_empty() %}
+<details class="output-stream">
+  <summary>Test output</summary>
+  <pre class="test-output">{{ text }}</pre>
+</details>
+{%- endif %}
+{%- endif %}
+{%- endmacro -%}
+
+{%- macro diagnostic(detail, outcome, native) %}
+{%- match detail %}
+{%- when OutcomeDetail::StepFailure { step_declaration, .. } %}
+<p class="compared-outcome">Failure {{ outcome }}</p>
+{%- if let Some(declaration) = step_declaration %}
+<dl class="values"><div><dt>Step declaration</dt><dd><code>{{ declaration }}</code></dd></div></dl>
+{%- endif %}
+{%- when OutcomeDetail::Panic { .. } %}
+<p class="compared-outcome">Failure {{ outcome }}</p>
+{%- when OutcomeDetail::Reason { reason } | OutcomeDetail::Interrupted { reason, .. } %}
+<p class="compared-outcome">{{ reason }}</p>
+{%- when OutcomeDetail::Matcher { expectation } %}
+  {%- match expectation %}
+  {%- when MatcherEvidence::Mismatch { comparison, .. } %}
+  <p class="compared-outcome">Failure {{ outcome }}</p>
+  {{ matcher_values(comparison.expected, comparison.received, comparison.call(AssertionIntent::Required), true) }}
+  {%- when MatcherEvidence::Refused { refusal, .. } %}
+  <p class="compared-outcome">Matcher refused {{ outcome }}</p>
+  <p class="compared-refusal">{{ refusal.reason }}</p>
+  {{ matcher_values(refusal.comparison.expected, refusal.comparison.received, refusal.comparison.call(*refusal.intent), false) }}
+  {%- when MatcherEvidence::ExpectedFailure { comparison, position, .. } %}
+  <p class="compared-outcome">Failed as expected {{ outcome }}</p>
+  {%- if position.point().is_some() %}
+  {{ matcher_values(comparison.expected, comparison.received, comparison.call(AssertionIntent::ExpectedToFail), false) }}
+  {%- else %}
+  <p class="compared-refusal"><code>{{ position }}</code></p>
+  {{ matcher_values(comparison.expected, comparison.received, self::native_matcher_text(comparison.matcher, comparison.polarity), false) }}
+  {%- endif %}
+  {%- when MatcherEvidence::UnexpectedPass { assertion, position, .. } %}
+  <p class="compared-outcome">The comparison marked to fail {{ outcome }} passed</p>
+  {%- if position.point().is_some() %}
+  {{ matcher_values(assertion.expected, assertion.received, assertion.call(), false) }}
+  {%- else %}
+  <p class="compared-refusal"><code>{{ position }}</code></p>
+  {{ matcher_values(assertion.expected, assertion.received, self::native_matcher_text(assertion.matcher, assertion.polarity), false) }}
+  {%- endif %}
+  {%- endmatch %}
+{%- when OutcomeDetail::NoDetail {} %}
+{%- endmatch %}
+{%- if let Some(evidence) = native %}
+{{ self::native_assertions_html(evidence.assertions.as_ref())? }}
+{%- if let Some(trace) = evidence.trace %}
+{{ self::callback_stack_html(trace)? }}
+{%- endif %}
+{{ comparison_output(evidence.output) }}
+{%- endif %}
+{%- if let Some(step) = outcome.unresolved() %}
+<p class="reason">{{ step }}</p>
+{%- endif %}
+{%- endmacro -%}
+
+{%- macro case_diagnostic(entry, side, row) %}
+{%- if let Some(case) = entry %}
+{%- let native = case.native_diagnostic() %}
+{%- if case.detail.is_visible() || native.is_some() %}
+  {%- match side %}
+  {%- when ComparisonSide::Current %}
+  <section class="compared-current-evidence" aria-label="Current diagnostic">
+    <span class="comparison-label" aria-hidden="true">Current</span>
+    {{ diagnostic(&case.detail, case.step_outcome(), native) }}
+  </section>
+  {%- when ComparisonSide::Previous %}
+  <details class="compared-secondary">
+    <summary>Previous diagnostic</summary>
+    <div>
+      {{ diagnostic(&case.detail, case.step_outcome(), native) }}
+      {%- if let Some(sentences) = row.previous_steps_with_evidence() %}
+      {{ steps(sentences, case.step_outcome()) }}
+      {%- endif %}
+    </div>
+  </details>
+  {%- endmatch %}
+{%- endif %}
+{%- endif %}
+{%- endmacro -%}
+
+{%- macro case_declaration(case) %}
+{%- let declared = self::declaration_steps(&case.declaration.body) %}
+{%- if let Some(body) = declared.as_ref() %}
+<h3 class="compared-steps-title">Steps</h3>
+{{ steps(body.concrete, case.step_outcome()) }}
+{%- else %}
+<p class="compared-unwritten">Steps are still to do.</p>
+{%- endif %}
+<details class="compared-secondary">
+  <summary>Declaration details</summary>
+  <div>
+  <dl class="compared-facts">
+    <div><dt>Feature</dt><dd>{{ case.declaration.feature }}</dd></div>
+    {%- if let Some(rule) = case.declaration.rule %}
+    <div><dt>Rule</dt><dd>{{ rule }}</dd></div>
+    {%- endif %}
+    {%- if let Some(reason) = self::additional_skip_reason(self::declared_skip_reason(case), &case.detail) %}
+    <div><dt>Declared skip</dt><dd>{{ reason }}</dd></div>
+    {%- endif %}
+  </dl>
+  {%- if let Some(body) = declared.as_ref() %}
+  {%- if let Some(values) = body.values %}
+  <h4 class="compared-detail-label">Example values</h4>
+  {{ compared_values(values) }}
+  {%- endif %}
+  {%- if let Some(template) = body.distinct_template() %}
+  <h4 class="compared-detail-label">Scenario template</h4>
+  {{ steps(template, ComparedStepOutcome::NoStepEvidence) }}
+  {%- endif %}
+  {%- endif %}
+  </div>
+</details>
+{%- endmacro -%}
+
+{%- macro declaration_text(label, previous, current) %}
+{%- if previous.is_some() || current.is_some() %}
+<tr>
+  <th scope="row">{{ label }}</th>
+  <td>{% if let Some(value) = previous %}<span class="compared-declaration-text">{{ value }}</span>{% else %}—{% endif %}</td>
+  <td>{% if let Some(value) = current %}<span class="compared-declaration-text">{{ value }}</span>{% else %}—{% endif %}</td>
+</tr>
+{%- endif %}
+{%- endmacro -%}
+
+{%- macro declaration_sentence(sentences, address, outcome) %}
+{%- if let Some(declared) = self::compared_step(*sentences, *address) %}
+{%- let annotation = self::annotate_step(*address, *outcome) %}
+<td{{ step_class(annotation) }}>
+  {%- if let StepLabel::Additional(_) = declared.recorded.label() %}<span class="comparison-label">{{ declared.recorded.label() }}</span> {% endif -%}
+  <span class="compared-declaration-text">{{ declared.content }}</span>{{ step_disposition(annotation) }}
+</td>
+{%- else %}
+<td>—</td>
+{%- endif %}
+{%- endmacro -%}
+
+{%- macro declaration_values(values) %}
+<td>
+  {%- if let Some(recorded) = values %}{{ compared_values(recorded) }}{% else %}—{% endif %}
+</td>
+{%- endmacro -%}
+
+{%- macro declaration_step_rows(previous, current, previous_outcome, current_outcome) %}
+{%- for address in self::compared_addresses(*previous, *current) %}
+<tr>
+  <th scope="row">{{ address }}</th>
+  {{ declaration_sentence(previous, address, previous_outcome) }}
+  {{ declaration_sentence(current, address, current_outcome) }}
+</tr>
+{%- endfor %}
+{%- endmacro -%}
+
+{%- macro changed_declarations(previous, current) %}
+{%- let previous_steps = self::declaration_steps(&previous.declaration.body) %}
+{%- let current_steps = self::declaration_steps(&current.declaration.body) %}
+{%- let previous_outcome = previous.step_outcome() %}
+{%- let current_outcome = current.step_outcome() %}
+{%- let previous_values = previous_steps.as_ref().and_then(DeclarationSteps::values) %}
+{%- let current_values = current_steps.as_ref().and_then(DeclarationSteps::values) %}
+<table class="compared-declarations">
+  <thead>
+    <tr><th scope="col">Declaration</th><th scope="col">Previous</th><th scope="col">Current</th></tr>
+  </thead>
+  <tbody>
+  {%- if previous.declaration.scenario != current.declaration.scenario %}
+    {{ declaration_text("Scenario", Some(previous.declaration.scenario), Some(current.declaration.scenario)) }}
+  {%- endif %}
+    {{ declaration_text("Feature", Some(previous.declaration.feature), Some(current.declaration.feature)) }}
+    {{ declaration_text("Rule", previous.declaration.rule, current.declaration.rule) }}
+  {%- if let Some(skips) = self::compared_skip_reasons(previous, current) %}
+    {{ declaration_text("Declared skip", skips.previous, skips.current) }}
+  {%- endif %}
+    {{ declaration_step_rows(previous_steps.as_ref().map(DeclarationSteps::concrete), current_steps.as_ref().map(DeclarationSteps::concrete), previous_outcome, current_outcome) }}
+  {%- if previous_values.is_some() || current_values.is_some() %}
+    <tr><th scope="row">Example values</th>{{ declaration_values(previous_values) }}{{ declaration_values(current_values) }}</tr>
+  {%- endif %}
+  </tbody>
+  {%- if previous_steps.as_ref().and_then(DeclarationSteps::distinct_template).is_some() || current_steps.as_ref().and_then(DeclarationSteps::distinct_template).is_some() %}
+  <tbody>
+    <tr><th scope="rowgroup" colspan="3">Scenario template</th></tr>
+    {{ declaration_step_rows(previous_steps.as_ref().map(DeclarationSteps::template), current_steps.as_ref().map(DeclarationSteps::template), ComparedStepOutcome::NoStepEvidence, ComparedStepOutcome::NoStepEvidence) }}
+  </tbody>
+  {%- endif %}
+</table>
+{%- endmacro -%}
+
+{%- macro case_rows(rows, group) %}
+{%- for row in rows %}
+{%- let previous = row.previous() %}
+{%- let current = row.current() %}
+<details class="compared-case">
+  <summary>
+    <span class="compared-scenario">
+      <span class="compared-scenario-title">{{ row.title }}</span>
+      {%- match row.identity %}
+      {%- when ScenarioCase::Example { key, .. } %}
+      <span class="compared-example">Example <code>{{ key }}</code></span>
+      {%- when ScenarioCase::Single { .. } %}
+      {%- endmatch %}
+      {%- if let CasePresence::Matched(matched) = row.presence %}
+      {%- if matched.declaration_change == DeclarationChange::Changed && *group != ChangeGroup::DeclarationChanges %}
+      <span class="compared-example">Declaration changed</span>
+      {%- endif %}
+      {%- endif %}
+    </span>
+    <span class="comparison-columns">
+      {{ case_status("Previous", previous) }}
+      {{ case_status("Current", current) }}
+    </span>
+  </summary>
+  <div class="compared-detail">
+    {{ case_diagnostic(current, ComparisonSide::Current, row) }}
+    {{ case_diagnostic(row.previous_diagnostic(), ComparisonSide::Previous, row) }}
+    {%- match row.presence %}
+    {%- when CasePresence::Added { current: case } | CasePresence::Removed { previous: case } %}
+    {{ case_declaration(case) }}
+    {%- when CasePresence::Matched with (matched) %}
+      {%- match matched.declaration_change %}
+      {%- when DeclarationChange::Unchanged %}
+      {{ case_declaration(&matched.current) }}
+      {%- when DeclarationChange::Changed %}
+      {{ changed_declarations(&matched.previous, &matched.current) }}
+      {%- endmatch %}
+    {%- endmatch %}
+  </div>
+</details>
+{%- endfor %}
+{%- endmacro -%}
+
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Changes · Given When Then</title>
+  <style>{% include "report_page.css" %}{% include "comparison_page.css" %}</style>
+</head>
+<body>
+  <main class="comparison-page">
+    <header class="comparison-header">
+      <h1>Changes</h1>
+      <p class="comparison-totals">{{ changed }} changed · {{ unchanged }} unchanged</p>
+      <dl class="comparison-columns compared-runs">
+        {{ run_identity("Previous run", comparison.previous) }}
+        {{ run_identity("Current run", comparison.current) }}
+      </dl>
+    </header>
+    {% if changed == 0 %}
+    <p class="comparison-empty">No scenario status or declaration changes between these runs.</p>
+    {% endif %}
+    {% for (group, rows) in groups %}
+    {% if *group == ChangeGroup::Unchanged %}
+    <details class="comparison-unchanged">
+      <summary>{{ group }} <span class="comparison-group-count">{{ rows.len() }}</span></summary>
+      {{ case_rows(rows, group) }}
+    </details>
+    {% else %}
+    <section class="comparison-group">
+      <h2>{{ group }} <span class="comparison-group-count">{{ rows.len() }}</span></h2>
+      <div>{{ case_rows(rows, group) }}</div>
+    </section>
+    {% endif %}
+    {% endfor %}
+  </main>
+</body>
+</html>

@@ -1,0 +1,43 @@
+{%- match position %}
+{%- when FramedPosition::Point(framed) %}
+<div class="code-frame">
+  <p class="frame-file"><code>{{ caption }}{{ framed.position.file }}:{{ framed.position.line }}:{{ framed.position.column }}</code></p>
+{%- match framed.frame %}
+{%- when CodeFrame::Read { first_line, lines } %}
+<div class="frame-scroll">
+  {{ self.code_frame_html(framed.read_from, lines, **first_line, *framed.position.line, *framed.position.column)? }}
+</div>
+{%- when CodeFrame::Unreadable { error } %}
+{%- if let FrameCaption::StepDeclaration = caption %}
+<p class="frame-gap">Cannot read {{ framed.read_from }}: {{ error }}</p>
+{%- else %}
+<p class="frame-gap">{{ self::unreadable_frame_text(framed, error) }}</p>
+{%- endif %}
+{%- when CodeFrame::LineOutsideFile { line_count } %}
+{%- if let FrameCaption::StepDeclaration = caption %}
+<p class="frame-gap">{{ framed.read_from }} has {{ line_count }} lines. The declaration was on line {{ framed.position.line }}.</p>
+{%- else %}
+<p class="frame-gap">{{ self::line_outside_file_text(framed, **line_count) }}</p>
+{%- endif %}
+{%- endmatch %}
+</div>
+{%- when FramedPosition::Go(GoAssertionFrame::GoUnavailable { reason }) %}
+<p class="frame-gap">{{ reason }}</p>
+{%- when FramedPosition::Go(GoAssertionFrame::GoLine { file, line, source }) %}
+<div class="code-frame">
+  <p class="frame-file"><code>{{ file }}:{{ line }}</code></p>
+  {%- match source %}
+  {%- when GoLineSource::Unresolved { reason } %}
+  <p class="frame-gap">{{ reason }}</p>
+  {%- when GoLineSource::Resolved { read_from, frame } %}
+  {%- match frame %}
+  {%- when CodeFrame::Read { first_line, lines } %}
+  <div class="frame-scroll">{{ self.line_html(read_from, lines, **first_line, line.get())? }}</div>
+  {%- when CodeFrame::Unreadable { error } %}
+  <p class="frame-gap">Cannot read {{ read_from }}: {{ error }}</p>
+  {%- when CodeFrame::LineOutsideFile { line_count } %}
+  <p class="frame-gap">{{ read_from }} has {{ line_count }} lines. Go reported line {{ line }}.</p>
+  {%- endmatch %}
+  {%- endmatch %}
+</div>
+{%- endmatch %}

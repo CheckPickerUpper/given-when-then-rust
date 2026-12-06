@@ -1,0 +1,18 @@
+{%- macro control(command, visibility) -%}
+{%- match command -%}
+{%- when RerunCommand::Ready { text, .. } -%}
+<div class="rerun">
+  {%- match visibility %}
+  {%- when RerunVisibility::Shown %}
+  <div class="command rerun-text">{{ self.command_html(text)? }}</div>
+  {%- when RerunVisibility::OnCopyFailure %}
+  <div class="command rerun-text" hidden><pre><code>{{ text }}</code></pre></div>
+  {%- endmatch %}
+  <button type="button" class="copy-command" data-command="{{ text }}" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+{%- when RerunCommand::NoTest -%}
+<p class="reason">This to-do scenario has no test to rerun.</p>
+{%- when RerunCommand::Unavailable { reason } -%}
+<p class="reason">{{ reason }}</p>
+{%- endmatch -%}
+{%- endmacro -%}

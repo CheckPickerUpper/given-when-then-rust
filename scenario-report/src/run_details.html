@@ -1,0 +1,217 @@
+{%- import "run_evidence.html" as evidence -%}
+{%- macro digest_row(label, value) -%}
+<div><dt>{{ label }}</dt><dd><code>{{ value }}</code></dd></div>
+{%- endmacro -%}
+
+{%- macro unavailable_row(label, refusal) -%}
+<div><dt>{{ label }}</dt><dd>{{ refusal }}</dd></div>
+{%- endmacro -%}
+
+{%- macro digest_observation(observation, stable_label, start_label, end_label) -%}
+{%- match observation %}
+{%- when RunObservation::NotRecorded %}
+{%- when RunObservation::Stable { value } %}
+{{ digest_row(stable_label, value) }}
+{%- when RunObservation::Changed { start, end } %}
+{{ digest_row(start_label, start) }}
+{{ digest_row(end_label, end) }}
+{%- when RunObservation::Indeterminate { reading } %}
+{%- match reading %}
+{%- when UnreadableRunObservation::Start { start, end } %}
+{{ unavailable_row(start_label, start) }}
+{{ digest_row(end_label, end) }}
+{%- when UnreadableRunObservation::End { start, end } %}
+{{ digest_row(start_label, start) }}
+{{ unavailable_row(end_label, end) }}
+{%- when UnreadableRunObservation::Both { start, end } %}
+{{ unavailable_row(start_label, start) }}
+{{ unavailable_row(end_label, end) }}
+{%- endmatch %}
+{%- endmatch %}
+{%- endmacro -%}
+
+{%- macro git_status(status) -%}
+{%- match self::worktree_display(status) -%}
+{%- when WorktreeDisplay::Clean -%}
+Clean
+{%- when WorktreeDisplay::Entries(entries) -%}
+<pre class="git-status">{%- for entry in entries.iter() -%}{{ entry }}{{ "\n" }}{%- endfor -%}</pre>
+{%- endmatch -%}
+{%- endmacro -%}
+
+{%- macro worktree_row(label, status) -%}
+<div><dt>{{ label }}</dt><dd>{{ git_status(status) }}</dd></div>
+{%- endmacro -%}
+
+{%- macro worktree_observation(observation) -%}
+{%- match observation %}
+{%- when RunObservation::NotRecorded %}
+{%- when RunObservation::Stable { value } %}
+{{ worktree_row("Start and end Git status", value) }}
+{%- when RunObservation::Changed { start, end } %}
+{{ worktree_row("Start Git status", start) }}
+{{ worktree_row("End Git status", end) }}
+{%- when RunObservation::Indeterminate { reading } %}
+{%- match reading %}
+{%- when UnreadableRunObservation::Start { start, end } %}
+{{ unavailable_row("Start Git status", start) }}
+{{ worktree_row("End Git status", end) }}
+{%- when UnreadableRunObservation::End { start, end } %}
+{{ worktree_row("Start Git status", start) }}
+{{ unavailable_row("End Git status", end) }}
+{%- when UnreadableRunObservation::Both { start, end } %}
+{{ unavailable_row("Start Git status", start) }}
+{{ unavailable_row("End Git status", end) }}
+{%- endmatch %}
+{%- endmatch %}
+{%- endmacro -%}
+
+{%- macro discovery_rows(discovery) -%}
+{%- match discovery %}
+{%- when DiscoveryEvidence::Recorded(timing) %}
+<div><dt>Test binaries listed</dt><dd>{{ timing.listed_binaries }} · {{ self::duration_text(*timing.listing_elapsed) }}</dd></div>
+<div><dt>Catalogs collected</dt><dd>{{ timing.collected_catalogs }} · {{ self::duration_text(*timing.catalog_elapsed) }}</dd></div>
+{%- when DiscoveryEvidence::Odin(timing) %}
+<div><dt>Test binaries built</dt><dd>{{ timing.built_binaries }} · {{ self::duration_text(*timing.build_elapsed) }}</dd></div>
+<div><dt>Catalogs collected</dt><dd>{{ timing.collected_catalogs }} · {{ self::duration_text(*timing.catalog_elapsed) }}</dd></div>
+<div><dt>Native test time</dt><dd>{{ self::duration_text(*timing.test_elapsed) }}</dd></div>
+{%- when DiscoveryEvidence::NotRecorded %}
+<div><dt>Discovery timing</dt><dd>Not recorded</dd></div>
+{%- endmatch %}
+{%- endmacro -%}
+
+{%- macro command_row(command) -%}
+<div><dt>Command</dt><dd class="command">{{ self.command_html(command)? }}</dd></div>
+{%- endmacro -%}
+
+{%- macro filter_row(filters) -%}
+<div><dt>Scenario filters</dt><dd>{%- for filter in filters.criteria() %}{% if !loop.first %}, {% endif %}<code>{{ filter }}</code>{% endfor %}</dd></div>
+{%- endmacro -%}
+
+{%- macro luau_rows(scope) -%}
+{%- match scope.sources %}
+{%- when LuauSources::All %}
+{%- when LuauSources::Modules { patterns, modules } %}
+<div><dt>Scenario modules</dt><dd>{%- for module in modules %}{% if !loop.first %}, {% endif %}<code>{{ module }}</code>{% endfor %} · from {% for pattern in patterns %}{% if !loop.first %}, {% endif %}<code>{{ pattern }}</code>{% endfor %}</dd></div>
+{%- endmatch %}
+{%- if let LuauSelection::Filtered { filters } = scope.selection %}
+{{ filter_row(filters) }}
+{%- endif %}
+{%- match scope.skipped_scenarios %}
+{%- when SkippedScenarios::Skip %}
+{%- when SkippedScenarios::Run %}
+<div><dt>Authored skips</dt><dd>Included with <code>--include-skipped</code></dd></div>
+{%- endmatch %}
+{%- match scope.retries %}
+{%- when CaseRetries::None %}
+{%- when CaseRetries::Retry { retries, flaky } %}
+<div><dt>Retries</dt><dd>Up to {{ retries }} · a case that passes on a retry counts as <code>{{ flaky }}</code></dd></div>
+{%- endmatch %}
+<div><dt>Catalog read</dt><dd>{{ scope.build.catalog.modules }} scenario modules · {{ self::duration_text(*scope.build.catalog.elapsed) }}</dd></div>
+{%- for stage in scope.build.stages %}
+<div><dt>{{ stage.name }}</dt><dd>{{ self::build_stage_text(stage) }}</dd></div>
+<div><dt>{{ stage.name }} command</dt><dd class="command">{{ self.command_html(self::build_stage_command(stage)?)? }}</dd></div>
+{%- endfor %}
+{%- endmacro -%}
+
+{%- macro go_native_assertions(native_assertions) -%}
+{%- if !native_assertions.is_empty() %}
+  <details class="output-stream">
+    <summary>Go assertions outside scenario cases</summary>
+    {%- for observed in native_assertions.iter() %}
+    <div class="case-evidence">
+      <p class="path"><code>{{ observed.package }}</code>{%- if !observed.test.is_empty() %} · <code>{{ observed.test }}</code>{%- endif %}</p>
+      {{ self.native_assertions_html(observed.assertions)? }}
+    </div>
+    {%- endfor %}
+  </details>
+{%- endif -%}
+{%- endmacro -%}
+
+{%- macro details(run, counts) -%}
+<details class="run-details"{% if self::show_go_run_details(run, counts) %} open{% endif %}>
+  <summary>Run details</summary>
+  <dl class="values">
+    <div><dt>Run</dt><dd><code>{{ run.id }}</code></dd></div>
+    <div><dt>Duration</dt><dd>{{ self::run_time_text(run) }}</dd></div>
+    {%- if let RunIdentity::Recorded { scope: RunScope::Filtered { cargo_targets: Some(executions), .. }, .. } = run.identity %}
+    {%- for target in executions.targets %}
+    <div><dt>Cargo target</dt><dd><code>{{ target.binary }}</code></dd></div>
+    <div><dt>Command</dt><dd class="command">{{ self.command_html(target.command_line()?)? }}</dd></div>
+    <div><dt>Target exit</dt><dd>{{ target.exit_text() }}</dd></div>
+    {%- endfor %}
+    {%- elif let RunIdentity::Recorded { scope: RunScope::GoInvocations(scope), .. } = run.identity %}
+    {%- match scope.selection %}
+    {%- when GoInvocationSelection::Filters { filters, .. } %}
+    {{ filter_row(filters) }}
+    {%- when GoInvocationSelection::Single { .. } or GoInvocationSelection::Case { .. } %}
+    {%- endmatch %}
+    {%- else %}
+    {{ command_row(self::runner_command_line(run)?) }}
+    {%- endif %}
+    {%- if let RunIdentity::Recorded { scope: RunScope::Filtered { filters, .. }, .. } = run.identity %}
+    {{ filter_row(filters) }}
+    {%- endif %}
+    {%- if let Some((_, context)) = self::go_run_context(run.identity) %}
+    {%- if let Some(environment) = context.skip_policy.environment() %}
+    <div><dt>Authored skips</dt><dd>Included with <code>{{ environment }}</code></dd></div>
+    {%- endif %}
+    {%- endif %}
+    <div><dt>Exit</dt><dd>{{ self::runner_exit_text(run.exit) }}</dd></div>
+    {{ digest_observation(run.source.commit, "Start and end commit", "Start commit", "End commit") }}
+    {{ worktree_observation(run.source.worktree) }}
+    {%- match run.runner %}
+    {%- when TestRunner::Go | TestRunner::Lune | TestRunner::Gleam %}
+    {%- when TestRunner::CargoTest | TestRunner::Nextest | TestRunner::Odin %}
+    {{ discovery_rows(run.discovery) }}
+    {%- endmatch %}
+    {%- if let Some(scope) = self::luau_run_scope(run.identity) %}
+    {{ luau_rows(scope) }}
+    {%- endif %}
+  </dl>
+  {%- if let RunIdentity::Recorded { scope: RunScope::GoInvocations(scope), .. } = run.identity %}
+  {%- for invocation in scope.invocations %}
+  <section class="case-evidence go-package">
+    <h3><code>{{ invocation.package }}</code></h3>
+    <dl class="values">
+      {{ command_row(self::go_invocation_command(invocation)?) }}
+      <div><dt>Package result</dt><dd>{{ self::go_invocation_result(invocation.outcome) }}</dd></div>
+    </dl>
+  </section>
+  {%- endfor %}
+  {%- endif %}
+  {%- if let Some((_, context)) = self::go_run_context(run.identity) %}
+  {{ evidence::go_run_output("Go build output", context.output.build) }}
+  {%- if let StreamPrints::Printed { output } = self.outside_case_output %}
+  {{ evidence::named_output_stream(self::GO_OUTSIDE_CASE_OUTPUT_LABEL, output, OutputAnchor::GoOutsideCases) }}
+  {%- endif %}
+  {{ evidence::go_run_output("Go command stderr", context.output.stderr) }}
+  {{- go_native_assertions(context.output.native_assertions) }}
+  {%- for retry in context.retry_invocations.iter() %}
+  <section class="case-evidence go-package">
+    <h3>Go attempt {{ retry.attempt }} · <code>{{ retry.case }}</code></h3>
+    <dl class="values">
+      <div><dt>Go command result</dt><dd>{{ self::go_invocation_result(retry.outcome) }}</dd></div>
+    </dl>
+    {{ evidence::go_run_output("Go build output", retry.output.build) }}
+    {{ evidence::go_run_output(self::GO_OUTSIDE_CASE_OUTPUT_LABEL, retry.output.test) }}
+    {{ evidence::go_run_output("Go command stderr", retry.output.stderr) }}
+    {{- go_native_assertions(retry.output.native_assertions) }}
+  </section>
+  {%- endfor %}
+  {%- endif %}
+  {%- if let Some(scope) = self::luau_run_scope(run.identity) %}
+  {{ evidence::go_run_output("Lune output outside cases", scope.output.run) }}
+  {{ evidence::go_run_output("Lune stderr", scope.output.stderr) }}
+  {%- endif %}
+  {%- for binary in run.binaries.iter() %}
+  <div class="case-evidence">
+    <p><strong><code>{{ binary.id }}</code></strong></p>
+    <dl class="values">
+      <div><dt>Path</dt><dd><code>{{ binary.path }}</code></dd></div>
+      {{ digest_observation(binary.sha256, "Start and end SHA-256", "Start SHA-256", "End SHA-256") }}
+    </dl>
+  </div>
+  {%- endfor %}
+</details>
+{%- endmacro -%}

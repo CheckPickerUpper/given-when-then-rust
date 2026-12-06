@@ -1,0 +1,56 @@
+[package]
+name = "given-when-then"
+version = "0.1.0"
+edition = "2024"
+license = "MIT OR Apache-2.0"
+description = "Rust scenarios that generate native tests and a readable catalog"
+publish = false
+repository = "https://github.com/CheckPickerUpper/given-when-then-rust"
+readme = "README.md"
+include = ["/src/**", "/tests/**", "/LICENSE-APACHE", "/LICENSE-MIT", "/README.md"]
+
+[workspace]
+members = ["scenario-macros", "scenario-names", "scenario-report", "scenario-runner", "workspace-hack"]
+resolver = "3"
+
+[features]
+tokio = ["dep:tokio"]
+
+[dependencies]
+backtrace = "0.3.77"
+camino = { version = "1.2.6", features = ["serde1"] }
+given-when-then-macros = { path = "scenario-macros", version = "0.1.0" }
+given-when-then-names = { path = "scenario-names", version = "0.1.0" }
+jiff = { version = "1.0.1", default-features = false, features = ["serde", "std"] }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = { version = "1.0", features = ["arbitrary_precision", "preserve_order"] }
+strum = { version = "0.28", features = ["derive"] }
+tempfile = "3.27.0"
+thiserror = "2.0"
+tokio = { version = "1.54.1", default-features = false, features = ["net", "rt", "time"], optional = true }
+
+[lints]
+workspace = true
+
+[workspace.lints.rust]
+warnings = "deny"
+unsafe_code = "forbid"
+unreachable_pub = "deny"
+
+[workspace.lints.clippy]
+pedantic = { level = "deny", priority = -1 }
+allow_attributes = "deny"
+allow_attributes_without_reason = "deny"
+unwrap_used = "deny"
+expect_used = "deny"
+panic = "deny"
+todo = "deny"
+unimplemented = "deny"
+dbg_macro = "deny"
+as_conversions = "deny"
+indexing_slicing = "deny"
+wildcard_enum_match_arm = "deny"
+let_underscore_must_use = "deny"
+map_err_ignore = "deny"
+mem_forget = "deny"
+str_to_string = "deny"

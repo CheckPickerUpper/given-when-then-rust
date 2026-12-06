@@ -1,0 +1,11 @@
+/target/
+/.scratch/
+/.env
+/.envrc
+/AGENTS.md
+/CLAUDE.md
+/_docs/
+/.claude/
+/.codex/
+/.entire/
+/.env.*

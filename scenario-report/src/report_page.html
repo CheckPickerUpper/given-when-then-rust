@@ -1,0 +1,718 @@
+{%- import "run_evidence.html" as evidence -%}
+{%- import "run_details.html" as run_details -%}
+{%- import "rerun_command.html" as rerun -%}
+{%- import "matcher_reference.html" as matcher_reference -%}
+{%- macro status_icon(kind) -%}
+<span class="mark" aria-hidden="true"></span><span class="visually-hidden">{{ kind }}</span>
+{%- endmacro -%}
+{%- macro group_open(summary) -%}
+<details class="group"{%- match summary.disclosure() -%}{%- when GroupDisclosure::Open %} open{%- when GroupDisclosure::Closed -%}{%- endmatch -%}>
+{%- endmacro -%}
+{%- macro group_counts(summary) -%}
+<span class="group-counts">{%- for count in summary.counts %} · {{ self::status_count_text(count) }}{%- endfor -%}</span>
+{%- endmacro -%}
+{%- macro step_line(mark, state, label, sentence) -%}
+<p class="step-line"><span class="step-mark" aria-hidden="true">{{ mark }}</span><span class="visually-hidden">{{ state }}:</span> <span class="step-label">{{ label }}</span> {{ sentence }}</p>
+{%- endmacro -%}
+{%- macro step_disposition_line(label, entry) -%}
+<p class="step-line"><span class="step-label">{{ entry.label }}</span> {{ entry.sentence }} <span class="not-reached">{{ label }}</span></p>
+{%- endmacro -%}
+{%- macro step_disposition(label, state, entry) -%}
+<li data-state="{{ state }}">{{ step_disposition_line(label, entry) }}</li>
+{%- endmacro -%}
+{%- macro failure_tools(command, location) -%}
+{{ evidence::source_position(location) }}
+<div class="failure-tools">
+  {{ rerun::control(command, RerunVisibility::OnCopyFailure) }}
+  {{ self.source_html(&location)? }}
+</div>
+{%- endmacro -%}
+{%- macro example_evidence(written_case) -%}
+{%- match written_case %}
+{%- when WrittenCase::Example { example } %}
+<p class="example-values">{{ self::example_values_text(example.values) }}</p>
+{%- when WrittenCase::Single { .. } %}
+{%- endmatch %}
+{%- endmacro -%}
+{%- macro panicked_step_evidence(behavior, written_case, command, panic, output) -%}
+<div class="step-evidence">
+  {{ failure_tools(command, EvidenceLocation::Panic(panic.location)) }}
+  {{ example_evidence(written_case) }}
+  {{ evidence::panic_message(panic.message) }}
+  {{ evidence::test_output(self::printed_output(written_case.report_case().native_test, &OutputDiagnostic::Panic(*panic), *output)) }}
+</div>
+{%- endmacro -%}
+{%- macro callback_source(position) -%}
+{{ evidence::source_position(EvidenceLocation::Callback(position)) }}
+{{ self.source_html(&EvidenceLocation::Callback(position))? }}
+{%- endmacro -%}
+{%- macro failed_step_source(declaration, trace) -%}
+{%- let location = self.failed_step_location(declaration, trace) %}
+{{ evidence::source_position(&location) }}
+{{ self.source_html(&location)? }}
+{%- if let Some(trace) = trace.observed() %}
+{{ self::callback_stack_html(trace)? }}
+{{ evidence::outside_case_output_link() }}
+{%- endif %}
+{%- endmacro -%}
+{%- macro step_stack_items(entries, behavior, written_case, command, failing_attempt) -%}
+<ol class="step-stack">
+  {%- for item in entries %}
+  {%- match item %}
+  {%- when StackEntry::Panicked { heading, panic, output } %}
+  <li data-state="failed">
+    {%- if let Some(number) = failing_attempt %}
+    <p class="failing-attempt">Failing attempt {{ number }} of {{ number }}</p>
+    {%- endif %}
+    {%- match heading %}
+    {%- when PanicHeading::BeforeGiven %}
+    <p class="step-line"><span class="step-mark" aria-hidden="true">✕</span>Failed before Given</p>
+    {%- when PanicHeading::Declared { label, sentence } %}
+    {{ step_line("✕", "Failed", label, sentence) }}
+    {%- endmatch %}
+    {{ panicked_step_evidence(behavior, written_case, command, panic, output) }}
+  </li>
+  {%- when StackEntry::Declared(entry) %}
+  {%- match entry.state %}
+  {%- when StepState::Passed %}
+  <li data-state="passed">{{ step_line("✓", "Passed", entry.label, entry.sentence) }}</li>
+  {%- when StepState::NativeFailure { declaration, trace, output } %}
+  <li data-state="failed">
+    {{ step_line("✕", "Failed", entry.label, entry.sentence) }}
+    <div class="step-evidence">
+      {{ failed_step_source(declaration, trace) }}
+      {{ example_evidence(written_case) }}
+      {{ evidence::test_output(self::printed_output(written_case.report_case().native_test, &OutputDiagnostic::NoDiagnostic, *output)) }}
+    </div>
+  </li>
+  {%- when StepState::Interrupted { trace } %}
+  <li data-state="no-result">
+    {{ step_disposition_line("Interrupted", entry) }}
+    <div class="step-evidence">
+      {%- if let Some(observed) = trace.observed() %}
+      {%- if let Some(position) = self.callback_source(observed) %}
+      {{ callback_source(position) }}
+      {%- endif %}
+      {{ self::callback_stack_html(observed)? }}
+      {%- endif %}
+      {{ evidence::outside_case_output_link() }}
+    </div>
+  </li>
+  {%- when StepState::UnexpectedPass { unexpected_pass, output } %}
+  <li data-state="unexpected-pass">
+    {{ step_line("!", "Unexpected pass", entry.label, entry.sentence) }}
+    <div class="step-evidence">
+      {{ failure_tools(command, EvidenceLocation::Assertion(unexpected_pass.location)) }}
+      {{ example_evidence(written_case) }}
+      {{ evidence::unexpected_pass_message(unexpected_pass) }}
+      {{ evidence::test_output(self::printed_output(written_case.report_case().native_test, &OutputDiagnostic::UnexpectedPass { case: self::scenario_case(behavior, written_case), unexpected_pass: *unexpected_pass }, *output)) }}
+    </div>
+  </li>
+  {%- when StepState::NotYetProven { expected_failure, output } %}
+  <li data-state="not-yet-proven">
+    {{ step_line("◇", "Not yet proven", entry.label, entry.sentence) }}
+    <div class="step-evidence">
+      {{ failure_tools(command, EvidenceLocation::Assertion(expected_failure.location)) }}
+      {{ example_evidence(written_case) }}
+      {{ evidence::expected_failure_message(expected_failure) }}
+      {{ evidence::test_output(self::printed_output(written_case.report_case().native_test, &OutputDiagnostic::NoDiagnostic, *output)) }}
+    </div>
+  </li>
+  {%- when StepState::NotReached %}
+  {{ step_disposition("Not reached", "not-reached", entry) }}
+  {%- when StepState::NotRun %}
+  <li data-state="not-run">{{ step_line("○", "Not run", entry.label, entry.sentence) }}</li>
+  {%- when StepState::Skipped %}
+  {{ step_disposition("Skipped", "not-run", entry) }}
+  {%- when StepState::NoResult %}
+  <li data-state="no-result">{{ step_line("?", "No result", entry.label, entry.sentence) }}</li>
+  {%- when StepState::Unverified %}
+  {{ step_disposition("Unverified", "no-result", entry) }}
+  {%- endmatch %}
+  {%- endmatch %}
+  {%- endfor %}
+</ol>
+{%- endmacro -%}
+{%- macro panic_summary_snippet(summary) -%}
+{%- match summary %}
+{%- when PanicSummary::Expectation { expected, received } %}
+<span class="problem-snippet"><span class="snippet-part">Expected <code class="snippet-expected">{{ expected.text }}</code>{{ evidence::line_ending_note(expected.ending) }}</span> <span class="snippet-part">· Received <code class="snippet-received">{{ received.text }}</code>{{ evidence::line_ending_note(received.ending) }}</span></span>
+{%- when PanicSummary::ExpectationOnlyExpected { expected } %}
+<span class="problem-snippet">Expected <code class="snippet-expected">{{ expected.text }}</code>{{ evidence::line_ending_note(expected.ending) }}</span>
+{%- when PanicSummary::ExpectationOnlyReceived { received } %}
+<span class="problem-snippet">Received <code class="snippet-received">{{ received.text }}</code>{{ evidence::line_ending_note(received.ending) }}</span>
+{%- when PanicSummary::Assertion { left, right } %}
+<span class="problem-snippet"><span class="snippet-part">left <code class="snippet-value">{{ left }}</code></span> <span class="snippet-part">· right <code class="snippet-value">{{ right }}</code></span></span>
+{%- when PanicSummary::Text { text } %}
+<span class="problem-snippet">{{ text }}</span>
+{%- endmatch %}
+{%- endmacro -%}
+{%- macro unexpected_pass_fix(runner) -%}
+{%- match runner -%}
+{%- when TestRunner::Go -%}
+{%- when TestRunner::CargoTest | TestRunner::Nextest %} — remove <code>.failing()</code>
+{%- when TestRunner::Lune %} — remove <code>.failing(thenCase)</code>
+{%- when TestRunner::Gleam %} — remove the <code>gwt.failing</code> wrapper
+{%- when TestRunner::Odin %} — remove <code>.Failing</code> from the check
+{%- endmatch -%}
+{%- endmacro -%}
+{%- macro tag_list(tags) -%}
+{%- for tag in tags.iter() %}<span class="tag">{{ tag.as_str() }}</span>{% endfor -%}
+{%- endmacro -%}
+{%- macro case_note(steps, run, status) -%}
+{%- if let Some(note) = self::case_note(steps, run, status) %}
+ <span class="row-note"><span aria-hidden="true">· </span>
+{%- match note -%}
+{%- when CaseNote::Failure(summary) -%}
+{{ panic_summary_snippet(summary) }}
+{%- when CaseNote::UnexpectedPass(summary) -%}
+{%- match summary -%}
+{%- when UnexpectedPassSummary::SingleLine { matched } -%}
+<span class="problem-snippet">Passed unexpectedly{{ unexpected_pass_fix(report.run.runner) }} · Matched <code class="snippet-value">{{ matched }}</code></span>
+{%- when UnexpectedPassSummary::Multiline -%}
+<span class="problem-snippet">Passed unexpectedly{{ unexpected_pass_fix(report.run.runner) }}</span>
+{%- endmatch -%}
+{%- when CaseNote::Reason(reason) -%}
+<span class="problem-snippet">{{ reason }}</span>
+{%- endmatch -%}
+</span>
+{%- endif -%}
+{%- endmacro -%}
+{%- macro case_duration(attempts) -%}
+{%- if let CaseAttemptHistory::Ordered(sequence) = attempts %}
+{%- let duration = self::case_duration(sequence, *report.settings.slow_after) %}
+{%- match duration.pace %}
+{%- when CasePace::Usual %}
+<span class="duration">{{ duration.text }}</span>
+{%- when CasePace::Slow %}
+<span class="duration slow">{{ duration.text }}</span>
+{%- endmatch %}
+{%- endif %}
+{%- endmacro -%}
+{%- macro attempt_diagnostic(attempt) -%}
+{{ evidence::attempt_diagnostic(attempt) }}
+{%- if let Some(location) = self::attempt_location(attempt) %}
+{{ self.source_html(&location)? }}
+{%- endif %}
+{%- endmacro -%}
+{%- macro attempt_rows(attempts, labels, native_test) -%}
+<ol class="attempts">
+  {%- for entry in attempts.iter() %}
+  {%- let attempt = entry.saved %}
+  {%- let kind = self::attempt_status(attempt) %}
+  <li>
+    <details class="attempt-details">
+      <summary data-status="{{ kind }}"><span class="mark" aria-hidden="true"></span>
+        {%- match labels -%}
+        {%- when AttemptLabels::Unverified -%}
+        Saved result <code>{{ attempt.file }}</code> · {{ kind }}
+        {%- when AttemptLabels::Chronological -%}
+        Attempt {{ loop.index }} · {{ kind }}
+        {%- endmatch -%}
+      </summary>
+      {{ evidence::attempt_line(attempt) }}
+      {{ attempt_diagnostic(attempt) }}
+      {%- if let Some(output) = self::attempt_printed_output(native_test, entry) %}
+      {{ evidence::test_output(output) }}
+      {%- endif %}
+    </details>
+  </li>
+  {%- endfor %}
+</ol>
+{%- endmacro -%}
+{%- macro earlier_attempts(entries, native_test) -%}
+{%- if !entries.is_empty() %}
+<details class="attempt-history">
+  <summary>Earlier attempts · {{ entries.len() }}</summary>
+  {{ attempt_rows(entries, AttemptLabels::Chronological, native_test) }}
+</details>
+{%- endif %}
+{%- endmacro -%}
+{%- macro attempt_history(history, native_test) -%}
+{%- match history %}
+{%- when CaseAttemptHistory::Ordered(sequence) %}
+{{ earlier_attempts(sequence.earlier, native_test) }}
+{%- when CaseAttemptHistory::Earlier(entries) %}
+{{ earlier_attempts(entries, native_test) }}
+{%- when CaseAttemptHistory::Unverified(entries) %}
+{%- if !entries.is_empty() %}
+<details class="attempt-history">
+  <summary>Saved attempts · {{ entries.len() }}</summary>
+  {{ attempt_rows(entries, AttemptLabels::Unverified, native_test) }}
+</details>
+{%- endif %}
+{%- when CaseAttemptHistory::NoAttempts %}
+{%- endmatch %}
+{%- endmacro -%}
+{%- macro case_details(behavior, disposition, written_case, status, command, history, step_attempt, output) -%}
+{%- let native_case = written_case.report_case() -%}
+<details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>{{ behavior }}</code></dd></div>
+    {%- match report.run.runner %}
+    {%- when TestRunner::Go | TestRunner::Odin %}
+    <div><dt>Package</dt><dd><code>{{ native_case.binary }}</code></dd></div>
+    {%- when TestRunner::Lune %}
+    <div><dt>Module</dt><dd><code>{{ native_case.binary }}</code></dd></div>
+    {%- when TestRunner::Gleam %}
+    <div><dt>Project</dt><dd><code>{{ native_case.binary }}</code></dd></div>
+    {%- when TestRunner::CargoTest | TestRunner::Nextest %}
+    <div><dt>Binary</dt><dd><code>{{ native_case.binary }}</code></dd></div>
+    {%- endmatch %}
+    <div><dt>Native test</dt><dd><code>{{ native_case.native_test }}</code></dd></div>
+    {%- if let Some(reason) = self::go_overridden_skip_reason(report.run.identity, disposition, native_case.outcome) %}
+    <div><dt>Declared skip</dt><dd>{{ reason }}</dd></div>
+    {%- endif %}
+    {%- match status %}
+    {%- when CaseStatus::Passed(_) | CaseStatus::Incomplete { .. } | CaseStatus::NotRun { .. } %}
+    {%- if let WrittenCase::Example { example } = written_case %}
+    <div><dt>Example values</dt><dd>{{ self::example_values_text(example.values) }}</dd></div>
+    {%- endif %}
+    {%- when CaseStatus::Failed { .. } | CaseStatus::UnexpectedPass { .. } | CaseStatus::NotYetProven { .. } | CaseStatus::ToDo(_) %}
+    {%- endmatch %}
+    {%- if let RerunCommand::Ready { origin: RerunOrigin::Workspace { workspace }, .. } = command %}
+    <div><dt>Run from</dt><dd><code>{{ workspace }}</code></dd></div>
+    {%- endif %}
+  </dl>
+  {%- if let Some(CaseOutputEvidence::IncompleteCaptureGap(reason)) = output %}
+  {{ evidence::output_gap(reason) }}
+  {%- endif %}
+  {%- if let RerunCommand::Ready { origin: RerunOrigin::Cargo, .. } = command %}
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+
+  {%- endif %}
+  {%- if step_attempt.is_none() %}
+  {{ rerun::control(command, RerunVisibility::Shown) }}
+  {%- else if let RerunCommand::Ready { origin: RerunOrigin::Workspace { .. }, .. } = command %}
+  {{ rerun::control(command, RerunVisibility::Shown) }}
+  {%- endif %}
+  {%- if let CaseAttemptHistory::Ordered(sequence) = history %}
+  <ol class="attempts">
+    <li>
+      {{ evidence::attempt_line(sequence.latest.saved) }}
+      {%- if step_attempt.is_none() %}
+      {{ attempt_diagnostic(sequence.latest.saved) }}
+      {%- if let Some(output) = self::attempt_printed_output(native_case.native_test, sequence.latest) %}
+      {%- if !sequence.earlier.is_empty() %}
+      {{ evidence::test_output(output) }}
+      {%- else if let PrintedOutput::Merged { .. } = output %}
+      {{ evidence::test_output(output) }}
+      {%- endif %}
+      {%- endif %}
+      {%- endif %}
+    </li>
+  </ol>
+  {%- endif %}
+</details>
+{%- endmacro -%}
+{%- macro case_breadcrumb(place, case) -%}
+<span class="case-breadcrumb">{{ self::case_breadcrumb_text(place, case) }}</span>
+{%- endmacro -%}
+{%- macro case_share(id) -%}
+<div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="{{ id }}" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+{%- endmacro -%}
+{#- Call through self.case_row_html: askama copies a macro into each caller, and two callers here
+    made checking this crate peak at about 17 GB. -#}
+{%- macro case_row(place, written, case) -%}
+{%- let scenario = place.scenario -%}
+{%- let report_case = case.report_case() -%}
+{%- let status = report_case.outcome.status::<Infallible>() -%}
+{%- let kind = StatusKind::from(status) -%}
+{%- let located = LocatedCaseKind::Written { written: written, case: **case } -%}
+{%- let steps = self::case_steps(written, **case) -%}
+{%- let command = self::rerun_command(report.run, report_json, scenario.behavior, case, written.run) -%}
+{%- let id = self::case_id(scenario.behavior, &located) -%}
+{%- let attempts = self::case_attempt_history(report_case.outcome) -%}
+{%- let step_attempt = self::step_attempt(&status) -%}
+{%- let output = report_case.outcome.case_output_evidence() -%}
+{%- let projected_steps = self::case_stack(steps, &status) -%}
+<details class="case" data-status="{{ kind }}" data-tags="{{ self::tags_attribute(scenario.tags) }}" data-search="{{ self::case_search_text(place, &located) }}" data-case="{{ id }}">
+  <summary class="row">
+    {{ status_icon(kind) }}
+    <span class="row-text">
+      {{ case_breadcrumb(place, &located) }}
+      <span class="row-heading">
+        {%- match case %}
+        {%- when WrittenCase::Single { .. } %}
+        <span class="row-title">{{ scenario.sentence }}{{ tag_list(scenario.tags) }}</span>
+        {%- when WrittenCase::Example { example } %}
+        <span class="row-title">{{ self::readable_name(example.key) }}</span>
+        {%- endmatch %}
+      </span>
+      {{ case_duration(&attempts) }}
+      {{ case_note(steps, written.run, &status) }}
+    </span>
+  </summary>
+  <span class="case-anchor" id="{{ id }}"></span>
+  <div class="case-body">
+    {%- match status %}
+    {%- when CaseStatus::Failed { failure: CaseFailure::RejectedFlaky { rejection, evidence } } %}
+    {%- if step_attempt.is_none() %}
+    {{ example_evidence(case) }}
+    {%- endif %}
+    {%- match rejection %}
+    {%- when FlakyRejection::Junit(junit) %}
+    <p class="reason">
+      {%- match junit.message %}
+      {%- when Some(message) %}{{ message }}
+      {%- when None %}Nextest's flaky-test policy rejected this case.
+      {%- endmatch %}
+    </p>
+    <p class="path"><code>{{ junit.junit }}</code></p>
+    {%- when FlakyRejection::Policy { policy: FlakyPolicy::FailAfterRetry } %}
+    <p class="reason">Passed only on a retry, and this run fails a case that needs a retry to pass.</p>
+    {%- endmatch %}
+    {%- match evidence %}
+    {%- when FlakyAttemptEvidence::Ordered { .. } %}
+    {%- when FlakyAttemptEvidence::Unverified { reason, .. } %}
+    <p class="reason">{{ self::incomplete_reason_text(reason) }}</p>
+    {%- endmatch %}
+    {%- when CaseStatus::Failed { failure: CaseFailure::Native { failure, output, .. } } %}
+    {%- if self::has_unconfirmed_mark(failure) %}
+    {{ evidence::outside_case_output_link() }}
+    {%- endif %}
+    {%- if projected_steps.unplaced.is_none() %}
+    {{ self.native_assertions_html(self::native_failure_assertions(failure))? }}
+    {%- if let NativeFailure::UnknownStep { .. } = failure %}
+    {{ example_evidence(case) }}
+    {{ evidence::test_output(self::printed_output(report_case.native_test, &OutputDiagnostic::NoDiagnostic, *output)) }}
+    {%- endif %}
+    {%- endif %}
+    {%- when CaseStatus::Failed { failure: CaseFailure::Panicked { .. } } | CaseStatus::Passed(_) | CaseStatus::Incomplete { .. } | CaseStatus::NotRun { .. } | CaseStatus::UnexpectedPass { .. } | CaseStatus::NotYetProven { .. } | CaseStatus::ToDo(_) %}
+    {%- endmatch %}
+    {{ self.native_assertions_html(report_case.native_assertions)? }}
+    {%- if let Some(unplaced) = projected_steps.unplaced.as_ref() %}
+    {%- match unplaced %}
+    {%- when UnplacedEvidence::Attempt { step, attempt } %}
+    <section class="step-evidence" aria-label="Recorded diagnostic">
+      <p class="reason">{{ step }}</p>
+      {%- if let Some(location) = self::attempt_location(attempt.saved) %}
+      {{ failure_tools(command, location) }}
+      {%- endif %}
+      {{ example_evidence(case) }}
+      {{ evidence::attempt_diagnostic(attempt.saved) }}
+      {%- if let Some(printed) = self::attempt_printed_output(report_case.native_test, attempt) %}
+      {{ evidence::test_output(printed) }}
+      {%- endif %}
+    </section>
+    {%- when UnplacedEvidence::Interruption { step, trace } %}
+    <p class="reason">{{ step }}</p>
+    {%- if let Some(observed) = trace.observed() %}
+    {{ self::callback_stack_html(observed)? }}
+    {%- endif %}
+    {{ evidence::outside_case_output_link() }}
+    {%- when UnplacedEvidence::Progress(step) %}
+    <p class="reason">{{ step }}</p>
+    {%- endmatch %}
+    {%- endif %}
+    {{ step_stack_items(projected_steps.entries, scenario.behavior, case, command, self::failing_attempt_number(&status, &attempts)) }}
+    {{ attempt_history(&attempts, report_case.native_test) }}
+    {%- if let Some(CaseOutputEvidence::UnassignedJunit(junit)) = output.as_ref() %}
+    {{ evidence::unassigned_output(junit) }}
+    {%- else if let Some(CaseOutputEvidence::Merged(text)) = output.as_ref() %}
+    {{ evidence::go_run_output("Test output", text) }}
+    {%- endif %}
+    {{ case_details(scenario.behavior, written.run, case, &status, command, &attempts, step_attempt, &output) }}
+    {{ case_share(&id) }}
+  </div>
+</details>
+{%- endmacro -%}
+{%- macro scenario_block(place, heading) -%}
+{%- let scenario = place.scenario -%}
+{%- match scenario.body %}
+{%- when ReportScenarioBody::ToDo %}
+{%- let id = self::case_id(scenario.behavior, &LocatedCaseKind::ToDo) %}
+<details class="case" data-status="{{ StatusKind::ToDo }}" data-tags="{{ self::tags_attribute(scenario.tags) }}" data-search="{{ self::case_search_text(place, &LocatedCaseKind::ToDo) }}" data-case="{{ id }}">
+  <summary class="row">
+    {{ status_icon(StatusKind::ToDo) }}
+    <span class="row-text">{{ case_breadcrumb(place, &LocatedCaseKind::ToDo) }}<span class="row-title">{{ scenario.sentence }}{{ tag_list(scenario.tags) }}</span></span>
+  </summary>
+  <span class="case-anchor" id="{{ id }}"></span>
+  <div class="case-body">
+    <details class="case-details">
+      <summary>Details</summary>
+      <dl class="values"><div><dt>Behavior ID</dt><dd><code>{{ scenario.behavior }}</code></dd></div></dl>
+      {{ rerun::control(RerunCommand::NoTest, RerunVisibility::Shown) }}
+    </details>
+    {{ case_share(&id) }}
+  </div>
+</details>
+{%- when ReportScenarioBody::Written(written) %}
+{%- match written.cases %}
+{%- when ReportCases::Single { case } %}
+{{ self.case_row_html(place, written, WrittenCase::Single { case })? }}
+{%- when ReportCases::Examples { rows } %}
+<section class="scenario-group">
+  {%- let summary = self::group_summary(CaseGroup::Examples(rows)) %}
+  {{ group_open(summary) }}
+  <summary><{{ heading }} class="scenario-heading">{{ scenario.sentence }}{{ tag_list(scenario.tags) }}{{ group_counts(summary) }}</{{ heading }}></summary>
+  <ul class="examples">
+    {%- for row in rows %}
+    <li>{{ self.case_row_html(place, written, WrittenCase::Example { example: row })? }}</li>
+    {%- endfor %}
+  </ul>
+  </details>
+</section>
+{%- endmatch %}
+{%- when ReportScenarioBody::Skipped(skipped) %}
+{%- for case in skipped.cases %}
+{%- let located = LocatedCaseKind::Skipped { reason: skipped.reason.as_str(), case: case } %}
+{%- let id = self::case_id(scenario.behavior, &located) %}
+<details class="case" data-status="{{ StatusKind::NotRun }}" data-tags="{{ self::tags_attribute(scenario.tags) }}" data-search="{{ self::case_search_text(place, &located) }}" data-case="{{ id }}">
+  <summary class="row">
+    {{ status_icon(StatusKind::NotRun) }}
+    <span class="row-text">{{ case_breadcrumb(place, &located) }}<span class="row-title">{{ self::skipped_title(scenario.sentence, case) }}{{ tag_list(scenario.tags) }}</span><span class="row-note">{{ self::skipped_note(skipped.reason, case) }}</span></span>
+  </summary>
+  <span class="case-anchor" id="{{ id }}"></span>
+  <div class="case-body">
+    <dl class="values">
+      <div><dt>Behavior ID</dt><dd><code>{{ scenario.behavior }}</code></dd></div>
+      <div><dt>Native test</dt><dd><code>{{ case.native_test }}</code></dd></div>
+    </dl>
+    {{ case_share(&id) }}
+  </div>
+</details>
+{%- endfor %}
+{%- endmatch %}
+{%- endmacro -%}
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{ report.settings.title }}</title>
+  <style>{% include "report_page.css" %}{% include "case_evidence.css" %}</style>
+  <noscript><style>
+    .report-header { position: static; }
+    .report-header, .copy-command, .case-share { display: none; }
+    .rerun-text[hidden] { display: block !important; }
+  </style></noscript>
+</head>
+<body class="run-report">
+  <main>
+    {%- let report_problems = report.problems() %}
+    {%- let counts = report.status_counts() %}
+    {%- let tag_counts = report.tag_counts() %}
+    <header class="run-overview">
+      <h1>{{ report.settings.title }}</h1>
+      {%- let verdict = self::run_verdict(report, counts) %}
+      <p class="result"{%- if let Some(status) = verdict.status %} data-status="{{ status }}"{%- endif %}>{%- if verdict.status.is_some() %}<span class="mark" aria-hidden="true"></span>{%- endif %}{{ verdict.text }}</p>
+      <p class="run-line">
+        {%- match report.run.identity %}
+        {%- when RunIdentity::Recorded { workspace, .. } %}
+        <strong>{{ workspace }}</strong>
+        {%- when RunIdentity::NotRecorded %}
+        <span>Workspace name not recorded</span>
+        {%- endmatch %}
+        <time class="run-start" datetime="{{ report.run.started_at }}">{{ self::time_text(*report.run.started_at) }}</time>
+        <span>{{ self::source_text(report.run.source) }}</span>
+      </p>
+      {%- let warnings = self::run_warnings(report.run, counts) %}
+      {%- if !warnings.is_empty() %}
+      <ul class="run-warnings">
+        {%- for warning in warnings %}
+        <li>{{ warning }}</li>
+        {%- endfor %}
+      </ul>
+      {%- endif %}
+    </header>
+    <header class="report-header"{%- if counts.is_empty() %} hidden{%- endif %}>
+      <div class="report-controls">
+        <div class="case-search-field">
+          <label for="case-search">Search cases</label>
+          <input id="case-search" type="search" placeholder="Scenarios, steps, examples, tags">
+        </div>
+        {%- if !counts.is_empty() %}
+        <div class="header-actions">
+          {%- match report_problems %}
+          {%- when ReportProblems::NoProblems %}
+          {%- when ReportProblems::Found { .. } %}
+          <nav class="problem-navigation" aria-label="Problems">
+            <button type="button" class="problem-previous" aria-label="Previous problem">Previous</button>
+            <button type="button" class="problem-next" aria-label="Next problem">Next</button>
+          </nav>
+          {%- endmatch %}
+          <button type="button" class="filters-toggle" aria-expanded="false" aria-controls="report-filters">Filters</button>
+          {%- match report_problems %}
+          {%- when ReportProblems::NoProblems %}
+          {%- when ReportProblems::Found { .. } %}
+          <span class="problem-position" aria-live="polite" aria-atomic="true"></span>
+          {%- endmatch %}
+        </div>
+        <p class="case-selection-count" role="status" aria-atomic="true"></p>
+        {%- endif %}
+      </div>
+      {%- if !counts.is_empty() %}
+      <div id="report-filters" class="filter-bar" hidden>
+        <div class="counts" role="group" aria-label="Filter by status">
+          {%- for count in counts.iter() %}
+          <button type="button" class="count" data-status="{{ count.kind }}" aria-pressed="false"><span class="mark" aria-hidden="true"></span>{{ self::status_count_text(count) }}</button>
+          {%- endfor %}
+        </div>
+        <div class="filter-controls"{%- if tag_counts.is_empty() %} hidden{%- endif %}>
+          {%- if !tag_counts.is_empty() %}
+          <div class="tag-select-field">
+            <label class="filter-label" for="tag-filter">Tag</label>
+            <select id="tag-filter" class="tag-select">
+              <option value="">All tags</option>
+              {%- for item in tag_counts %}
+              <option value="{{ item.tag.as_str() }}">{{ item.tag.as_str() }} ({{ item.count }})</option>
+              {%- endfor %}
+            </select>
+          </div>
+          {%- endif %}
+          <button type="button" class="clear-filters" hidden>Clear filters</button>
+        </div>
+        <div class="filter-options">
+          <label><input type="checkbox" id="search-output"> Search output</label>
+          <label><input type="checkbox" id="report-shortcuts" checked> Keyboard shortcuts (/, J, K)</label>
+        </div>
+      </div>
+      {%- endif %}
+    </header>
+    {%- if !report.read_issues.is_empty() %}
+    <aside class="run-note">
+      <p>Some saved results could not be read.</p>
+      <details>
+        <summary>Result read errors</summary>
+        {{ evidence::read_errors(report.read_issues) }}
+      </details>
+    </aside>
+    {%- endif %}
+    {%- if !report.unmatched_attempts.is_empty() %}
+    <aside class="run-note">
+      <details>
+        <summary>{{ self::unmatched_attempts_text(report.unmatched_attempts.len()) }}</summary>
+        {{ evidence::unmatched_attempts(report.unmatched_attempts) }}
+      </details>
+    </aside>
+    {%- endif %}
+    {%- match report_problems %}
+    {%- when ReportProblems::NoProblems %}
+    {%- when ReportProblems::Found { problems } %}
+    <section class="problems">
+      <header class="case-section-heading">
+        <h2 id="problems" tabindex="-1">Problems</h2>
+        <a href="#all-cases">All cases</a>
+      </header>
+      <p class="problem-count">{{ self::problems_heading_text(problems) }}</p>
+      <p class="matching-problem-count" hidden></p>
+      {%- for group in self::group_problems(problems) %}
+      <div class="problem-group">
+        {%- match group.header %}
+        {%- when ProblemGroupHeader::Single { path } %}
+        <p class="path">{{ path }}</p>
+        {%- when ProblemGroupHeader::MultipleExamples { container_path, scenario_sentence } %}
+        <p class="path">{{ container_path }}</p>
+        <details class="problem-scenario">
+          <summary><h3 class="problem-group-heading">{{ scenario_sentence }} <span class="problem-group-count">· <span class="matching-group-count" hidden></span>{{ self::problem_group_count(group) }}</span></h3></summary>
+          <div class="problem-scenario-cases">
+        {%- endmatch %}
+        {%- for item in group.items %}
+        {%- let problem = item.problem %}
+        {%- let status = problem.case.report_case().outcome.status::<Infallible>() %}
+        {%- let kind = StatusKind::from(status) %}
+        {%- let located = LocatedCaseKind::Written { written: problem.written, case: *problem.case } %}
+        {%- let steps = self::case_steps(problem.written, *problem.case) %}
+        {%- let id = self::case_id(problem.place.scenario.behavior, &located) %}
+        <details class="problem" name="active-problem" data-status="{{ kind }}" data-case="{{ id }}">
+          <summary class="problem-summary">
+            {{ status_icon(kind) }}
+            <span class="problem-summary-text">
+              {{ case_breadcrumb(&problem.place, &located) }}
+              <span class="problem-title">{{ item.title }}</span>
+              {{- case_note(steps, problem.written.run, &status) }}
+            </span>
+          </summary>
+          <noscript><a class="problem-case-link" href="#{{ id }}">Open case evidence</a></noscript>
+        </details>
+        {%- endfor %}
+        {%- match group.header %}
+        {%- when ProblemGroupHeader::Single { .. } %}
+        {%- when ProblemGroupHeader::MultipleExamples { .. } %}
+          </div>
+        </details>
+        {%- endmatch %}
+      </div>
+      {%- endfor %}
+    </section>
+    {%- endmatch %}
+    <section class="all-cases">
+      <header class="case-section-heading">
+        <h2 id="all-cases" tabindex="-1">All cases</h2>
+        {%- match report_problems %}
+        {%- when ReportProblems::NoProblems %}
+        {%- when ReportProblems::Found { .. } %}
+        <a href="#problems">Problems</a>
+        {%- endmatch %}
+      </header>
+      {%- if counts.is_empty() %}
+      <div class="empty-report">
+        {%- match report.run.discovery %}
+        {%- when DiscoveryEvidence::Recorded(timing) %}
+        {%- if timing.collected_catalogs == 0 %}
+        <p>{{ self::listed_binaries_text(*timing.listed_binaries) }} · 0 catalogs</p>
+        <p>Run the test target that contains your scenarios.</p>
+        {%- else %}
+        <p>The collected catalogs contained no scenarios.</p>
+        {%- endif %}
+        {%- when DiscoveryEvidence::Odin(timing) %}
+        <p>Test binaries built: {{ timing.built_binaries }} · {{ timing.collected_catalogs }} catalogs</p>
+        <p>Run the package that contains your scenarios.</p>
+        {%- when DiscoveryEvidence::NotRecorded %}
+        <p>Discovery counts were not recorded.</p>
+        {%- endmatch %}
+      </div>
+      {%- endif %}
+      <div class="no-match" hidden>
+        <p class="no-match-message"></p>
+        <div class="no-match-actions">
+          <button type="button" class="clear-search" hidden>Clear search</button>
+          <button type="button" class="clear-status-filter" hidden>Clear status filter</button>
+        </div>
+      </div>
+    {%- for feature in report.features %}
+    <section class="feature">
+      {%- let summary = self::group_summary(CaseGroup::Feature(feature)) %}
+      {{ group_open(summary) }}
+      <summary><h3>{{ feature.name }}{{ group_counts(summary) }}</h3></summary>
+      {%- for section in feature.sections %}
+      {%- match section %}
+      {%- when FeatureSection::Scenario { scenario } %}
+      {{ scenario_block(CasePlace { feature: feature.name.as_str(), section: CaseSection::Feature, scenario }, ScenarioHeading::Feature) }}
+      {%- when FeatureSection::Rule { name, scenarios } %}
+      <div class="rule">
+        {%- let summary = self::group_summary(CaseGroup::Rule(scenarios)) %}
+        {{ group_open(summary) }}
+        <summary><h4>{{ name }}{{ group_counts(summary) }}</h4></summary>
+        <div class="rule-body">
+          {%- for scenario in scenarios %}
+          {{ scenario_block(CasePlace { feature: feature.name.as_str(), section: *CaseSection::Rule { name: name.as_str() }, scenario }, ScenarioHeading::Rule) }}
+          {%- endfor %}
+        </div>
+        </details>
+      </div>
+      {%- endmatch %}
+      {%- else %}
+      <p class="empty">No scenarios in this Feature.</p>
+      {%- endfor %}
+      </details>
+    </section>
+    {%- endfor %}
+    </section>
+    {%- if let Some(catalog) = self.matcher_reference() %}
+    {{ matcher_reference::details(catalog) }}
+    {%- endif %}
+    {{ run_details::details(report.run, counts) }}
+  </main>
+  <p class="copy-feedback visually-hidden" aria-live="polite" aria-atomic="true"></p>
+  <script>
+{% include "report_case_filtering.js" %}
+{% include "report_clipboard.js" %}
+{% include "report_page.js" %}  </script>
+</body>
+</html>

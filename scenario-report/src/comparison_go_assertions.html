@@ -1,0 +1,20 @@
+{%- import "comparison_page.html" as compare -%}
+{%- for evidence in assertions %}
+  {%- match evidence %}
+  {%- when NativeAssertion::Mismatch { comparison, position, .. } %}
+  <p class="compared-refusal">Comparison failed at {{ position }}</p>
+  {{ compare::matcher_values(comparison.expected, comparison.received, self::native_matcher_text(comparison.matcher, comparison.polarity), true) }}
+  {%- when NativeAssertion::Refused { comparison, reason, position, .. } %}
+  <p class="compared-refusal">Matcher refused the comparison. {{ reason }}</p>
+  <p class="compared-refusal">{{ position }}</p>
+  {{ compare::matcher_values(comparison.expected, comparison.received, self::native_matcher_text(comparison.matcher, comparison.polarity), false) }}
+  {%- when NativeAssertion::Marked { step, result, comparison, position, .. } %}
+  <p class="compared-refusal">Unconfirmed Go mark in {{ step }} · {{ position }}</p>
+  {%- match result %}
+  {%- when NativeMark::ExpectedMismatch %}
+  {{ compare::matcher_values(comparison.expected, comparison.received, self::native_matcher_text(comparison.matcher, comparison.polarity), true) }}
+  {%- when NativeMark::UnexpectedPass %}
+  {{ compare::matcher_values(comparison.expected, comparison.received, self::native_matcher_text(comparison.matcher, comparison.polarity), false) }}
+  {%- endmatch %}
+  {%- endmatch %}
+{%- endfor %}

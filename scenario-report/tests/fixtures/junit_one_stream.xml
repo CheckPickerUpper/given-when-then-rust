@@ -1,0 +1,17 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<testsuites name="nextest-run" tests="2" skipped="0" failures="2" errors="0">
+    <testsuite name="shop::checkout" tests="2" skipped="0" errors="0" failures="2">
+        <testcase name="scenario_checkout_dreceipt" classname="shop::checkout">
+            <failure message="panicked" type="test failure"/>
+            <system-out>receipt printed
+</system-out>
+        </testcase>
+        <testcase name="scenario_checkout_dtotal" classname="shop::checkout">
+            <failure message="panicked" type="test failure"/>
+            <system-out>total printed
+</system-out>
+            <system-err>total panicked
+</system-err>
+        </testcase>
+    </testsuite>
+</testsuites>

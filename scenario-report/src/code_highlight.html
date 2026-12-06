@@ -1,0 +1,12 @@
+{%- macro tokens(line) -%}
+<span aria-hidden="true" class="giallo-ln">{{ line.number }}</span>{% for token in line.tokens %}<span style="{{ token.css }}">{{ token.text }}</span>{% endfor %}
+{%- endmacro -%}
+<pre class="giallo" tabindex="0" style="{{ css }}"><code data-lang="{{ grammar }}">{%- for line in lines -%}
+{%- match line.emphasis -%}
+{%- when FrameEmphasis::Context -%}
+<span class="giallo-l">{{ tokens(line) }}</span>
+{%- when FrameEmphasis::Marked { caret_prefix } -%}
+<span class="giallo-l" style="background-color:var(--status-bg, var(--error-bg))">{{ tokens(line) }}</span>{%- if let Some(prefix) = caret_prefix %}{{ "\n" }}<span class="giallo-caret" aria-hidden="true"><span class="giallo-caret-gutter" aria-hidden="true"></span>{{ prefix }}<span class="giallo-caret-target">^</span></span>{%- endif %}
+{%- endmatch -%}
+{%- if !loop.last -%}{{ "\n" }}{%- endif -%}
+{%- endfor -%}</code></pre>

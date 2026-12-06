@@ -1,0 +1,13 @@
+<details class="failure-source">
+  <summary>Callback stack</summary>
+  {%- if let InterruptedStepTrace::Retained { .. } = trace %}
+  <ol class="callback-frames">
+  {%- for frame in trace.frames() %}
+    <li><code>{{ frame.function }}</code><p class="path"><code>{{ frame.location }}</code></p></li>
+  {%- endfor %}
+  </ol>
+  {%- endif %}
+  {%- if let Some(count) = trace.omitted_frames() %}
+  <p class="path">{{ count }} frame{% if count.get() != 1 %}s{% endif %} omitted</p>
+  {%- endif %}
+</details>
