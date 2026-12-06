@@ -1,4 +1,4 @@
-use given_when_then::{expect, scenarios};
+use given_when_then::scenarios;
 use serde::Serialize;
 
 #[derive(Serialize)]
@@ -28,7 +28,7 @@ scenarios! {
                     let discount = member_discount(subtotal);
                 });
                 then!("The receipt shows a discount of <expected_discount_cents> cents", |check| {
-                    expect(discount).to_equal(case.expected_discount_cents);
+                    check.expect(discount).to_equal(case.expected_discount_cents);
                 });
             });
         });
@@ -40,7 +40,7 @@ scenarios! {
                 let discount = member_discount(subtotal);
             });
             then!("The receipt shows no discount", |check| {
-                assert_eq!(discount, 0);
+                check.expect(discount).to_equal(0);
             });
         });
         scenario!(
@@ -56,7 +56,7 @@ scenarios! {
                     let charged = subtotal.saturating_sub(credit);
                 });
                 then!("Store credit pays for part of the order", |check| {
-                    assert_eq!(charged, 2_500);
+                    check.expect(charged).to_equal(2_500);
                 });
             }
         );
