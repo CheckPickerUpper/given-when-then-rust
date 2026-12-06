@@ -11,9 +11,23 @@
 [![Rust 2024](https://img.shields.io/badge/Rust-2024-b9472d?style=flat-square&logo=rust&logoColor=white)](Cargo.toml)
 [![MIT or Apache 2.0](https://img.shields.io/badge/License-MIT_OR_Apache--2.0-0f766e?style=flat-square)](#licence)
 
-[Live HTML report](https://checkpickerupper.github.io/given-when-then-rust/) · [Install](#install) · [Design philosophy](#design-philosophy) · [Matcher reference](#matcher-reference) · [RPG walkthrough](docs/rpg.md) · [Why use it?](docs/why-given-when-then.md)
+[Live HTML report](https://checkpickerupper.github.io/given-when-then-rust/) · [Why this exists](#why-this-exists) · [Install](#install) · [Design philosophy](#design-philosophy) · [Matcher reference](#matcher-reference) · [RPG walkthrough](docs/rpg.md)
 
 </div>
+
+## Why this exists
+
+Left on their own, coding agents write tests that look thorough and catch
+nothing: circular checks that copy constants out of the implementation, or
+hundreds of lines of setup code you have to reverse-engineer just to learn what
+was tested.
+
+The workflow this library is built for: ask an agent for edge cases you might
+have missed, pick the ones that matter, and have it write those exact cases as
+`given!`, `when!`, and `then!` scenarios. You read the suite like a storybook
+with low cognitive load, check that **When** calls the real production code, and
+open the HTML report to inspect every pass and failure. Read
+[Why use it?](docs/why-given-when-then.md) for the step-by-step review loop.
 
 ## A healing potion restores up to 20 HP
 
