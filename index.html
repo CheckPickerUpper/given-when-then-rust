@@ -996,8 +996,8 @@ dl.values dd > code,
       <p class="result" data-status="Failed"><span class="mark" aria-hidden="true"></span>1 failed · 1 not yet proven · 7 passed · 1 not run · 1 to do</p>
       <p class="run-line">
         <strong>given-when-then</strong>
-        <time class="run-start" datetime="2026-12-06T17:31:23.483561474Z">Dec 6, 2026, 5:31:23 pm UTC</time>
-        <span>commit d40f228</span>
+        <time class="run-start" datetime="2026-12-06T21:06:17.759600156Z">Dec 6, 2026, 9:06:17 pm UTC</time>
+        <span>commit 13932de</span>
       </p>
     </header>
     <header class="report-header">
@@ -1029,8 +1029,8 @@ dl.values dd > code,
             <label class="filter-label" for="tag-filter">Tag</label>
             <select id="tag-filter" class="tag-select">
               <option value="">All tags</option>
-              <option value="payments">payments (2)</option>
               <option value="healing">healing (3)</option>
+              <option value="payments">payments (2)</option>
             </select>
           </div>
           <button type="button" class="clear-filters" hidden>Clear filters</button>
@@ -1077,6 +1077,436 @@ dl.values dd > code,
         </div>
       </div>
     <section class="feature">
+      <details class="group" open>
+      <summary><h3>RPG combat<span class="group-counts"> · 1 failed · 1 not yet proven · 4 passed</span></h3></summary>
+      <div class="rule">
+        <details class="group" open>
+        <summary><h4>Potions cannot heal past maximum HP<span class="group-counts"> · 1 failed · 1 not yet proven · 1 passed</span></h4></summary>
+        <div class="rule-body">
+          
+<section class="scenario-group">
+  <details class="group" open>
+  <summary><h5 class="scenario-heading">A potion restores up to 20 HP<span class="tag">healing</span><span class="group-counts"> · 1 failed · 1 passed</span></h5></summary>
+  <ul class="examples">
+    <li><details class="case" data-status="Failed" data-tags="healing" data-search="RPG combat Potions cannot heal past maximum HP A potion restores up to 20 HP healing A hero has 30 HP The hero drinks a healing potion The hero has 50 HP The hero never exceeds 100 HP injured Starting hp 30 · Expected hp 50" data-case="case-example-21-combat.potion_healing-injured">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Failed</span>
+    <span class="row-text">
+      <span class="case-breadcrumb">RPG combat › Potions cannot heal past maximum HP › A potion restores up to 20 HP</span>
+      <span class="row-heading">
+        <span class="row-title">Injured</span>
+      </span>
+      
+<span class="duration">234 ms</span>
+      
+ <span class="row-note"><span aria-hidden="true">· </span>
+<span class="problem-snippet"><span class="snippet-part">Expected <code class="snippet-expected">50</code></span> <span class="snippet-part">· Received <code class="snippet-received">40</code></span></span></span>
+    </span>
+  </summary>
+  <span class="case-anchor" id="case-example-21-combat.potion_healing-injured"></span>
+  <div class="case-body">
+    
+    <ol class="step-stack">
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> A hero has 30 HP</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero drinks a healing potion</p></li>
+  <li data-state="failed">
+    <p class="failing-attempt">Failing attempt 1 of 1</p>
+    <p class="step-line"><span class="step-mark" aria-hidden="true">✕</span><span class="visually-hidden">Failed:</span> <span class="step-label">Then</span> The hero has 50 HP</p>
+    <div class="step-evidence">
+  
+<p class="failure-position-file"><code>tests/rpg_scenarios.rs:33</code></p>
+<div class="failure-tools">
+  <div class="rerun">
+  <div class="command rerun-text" hidden><pre><code>cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.potion_healing/injured</code></pre></div>
+  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.potion_healing/injured" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+  <details class="failure-source">
+  <summary>Source</summary>
+  
+
+<div class="code-frame">
+  <p class="frame-file"><code>tests/rpg_scenarios.rs:33:38</code></p>
+<div class="frame-scroll">
+  <pre class="giallo" tabindex="0" style="color:light-dark(#24292E,#E1E4E8);background-color:light-dark(#FFFFFF,#24292E);--frame-line-number-width:3;"><code data-lang="rust"><span class="giallo-l"><span aria-hidden="true" class="giallo-ln">30</span><span style="color:light-dark(#D73A49,#F97583);">                let</span><span style="color:light-dark(#24292E,#E1E4E8);"> healed</span><span style="color:light-dark(#D73A49,#F97583);"> =</span><span style="color:light-dark(#24292E,#E1E4E8);"> (</span><span style="color:light-dark(#24292E,#E1E4E8);">starting_hp</span><span style="color:light-dark(#D73A49,#F97583);"> +</span><span style="color:light-dark(#005CC5,#79B8FF);"> 10</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">min</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#005CC5,#79B8FF);">MAX_HP</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">31</span><span style="color:light-dark(#24292E,#E1E4E8);">            }</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">32</span><span style="color:light-dark(#6F42C1,#B392F0);">            then!</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#032F62,#9ECBFF);">The hero has &#60;expected_hp&#62; HP</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#24292E,#E1E4E8);">,</span><span style="color:light-dark(#D73A49,#F97583);"> |</span><span style="color:light-dark(#24292E,#E1E4E8);">check</span><span style="color:light-dark(#D73A49,#F97583);">|</span><span style="color:light-dark(#24292E,#E1E4E8);"> {</span></span>
+<span class="giallo-l" style="background-color:var(--status-bg, var(--error-bg))"><span aria-hidden="true" class="giallo-ln">33</span><span style="color:light-dark(#24292E,#E1E4E8);">                check</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">expect</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#24292E,#E1E4E8);">healed</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">to_equal</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#24292E,#E1E4E8);">row</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#24292E,#E1E4E8);">expected_hp</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-caret" aria-hidden="true"><span class="giallo-caret-gutter" aria-hidden="true"></span>                                     <span class="giallo-caret-target">^</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">34</span><span style="color:light-dark(#24292E,#E1E4E8);">            }</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">35</span><span style="color:light-dark(#6F42C1,#B392F0);">            but!</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#032F62,#9ECBFF);">The hero never exceeds 100 HP</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#24292E,#E1E4E8);">,</span><span style="color:light-dark(#D73A49,#F97583);"> |</span><span style="color:light-dark(#24292E,#E1E4E8);">check</span><span style="color:light-dark(#D73A49,#F97583);">|</span><span style="color:light-dark(#24292E,#E1E4E8);"> {</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">36</span><span style="color:light-dark(#24292E,#E1E4E8);">                check</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">expect</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#24292E,#E1E4E8);">healed</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">to_be_in_range</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#D73A49,#F97583);">..=</span><span style="color:light-dark(#005CC5,#79B8FF);">MAX_HP</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span></code></pre>
+</div>
+</div>
+</details>
+</div>
+  
+<p class="example-values">Starting hp 30 · Expected hp 50</p>
+  <div class="expectation">
+  
+<p class="expectation-call"><code>expect(received).to_equal(expected)</code></p>
+
+<a class="matcher-link" href="#matcher-12">Equal</a>
+  
+<dl class="comparison-values word-diff">
+  <div class="expected"><dt>Expected</dt><dd><pre><mark>50</mark></pre></dd></div>
+  <div class="received"><dt>Received</dt><dd><pre><mark>40</mark></pre></dd></div>
+</dl>
+</div>
+  
+<p class="output-gap">cargo test gives the report no test output; run with nextest to keep it</p>
+</div>
+  </li>
+  <li data-state="not-reached"><p class="step-line"><span class="step-label">But</span> The hero never exceeds 100 HP <span class="not-reached">Not reached</span></p></li>
+</ol>
+    
+
+    <details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>combat.potion_healing</code></dd></div>
+    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
+    <div><dt>Native test</dt><dd><code>rpg_combat::potion_cap::potion_healing::injured</code></dd></div>
+  </dl>
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+  <ol class="attempts">
+    <li>
+      <p class="attempt">
+  <span class="attempt-outcome" data-status="Failed"><span class="mark" aria-hidden="true"></span>Panicked at Then</span>
+  · <span class="duration">234 ms</span>
+  · <time datetime="2026-12-06T21:06:20.50512881Z">Dec 6, 2026, 9:06:20 pm UTC</time>
+  · <code>scenario-TQPdh6.json</code>
+</p>
+    </li>
+  </ol>
+</details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-example-21-combat.potion_healing-injured" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details></li>
+    <li><details class="case" data-status="Passed" data-tags="healing" data-search="RPG combat Potions cannot heal past maximum HP A potion restores up to 20 HP healing A hero has 95 HP The hero drinks a healing potion The hero has 100 HP The hero never exceeds 100 HP near_full Starting hp 95 · Expected hp 100" data-case="case-example-21-combat.potion_healing-near_full">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Passed</span>
+    <span class="row-text">
+      <span class="case-breadcrumb">RPG combat › Potions cannot heal past maximum HP › A potion restores up to 20 HP</span>
+      <span class="row-heading">
+        <span class="row-title">Near full</span>
+      </span>
+      
+<span class="duration">&#60; 1 ms</span>
+      
+    </span>
+  </summary>
+  <span class="case-anchor" id="case-example-21-combat.potion_healing-near_full"></span>
+  <div class="case-body">
+    
+    <ol class="step-stack">
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> A hero has 95 HP</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero drinks a healing potion</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Then</span> The hero has 100 HP</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">But</span> The hero never exceeds 100 HP</p></li>
+</ol>
+    
+
+    <details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>combat.potion_healing</code></dd></div>
+    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
+    <div><dt>Native test</dt><dd><code>rpg_combat::potion_cap::potion_healing::near_full</code></dd></div>
+    <div><dt>Example values</dt><dd>Starting hp 95 · Expected hp 100</dd></div>
+  </dl>
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+  <div class="rerun">
+  <div class="command rerun-text"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> given-when-then</span><span style="color: light-dark(#032F62, #9ECBFF);"> rerun</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-from</span><span style="color: light-dark(#032F62, #9ECBFF);"> target/given-when-then/demo/report.json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-case</span><span style="color: light-dark(#032F62, #9ECBFF);"> combat.potion_healing/near_full</span></span></code></pre></div>
+  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.potion_healing/near_full" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+  <ol class="attempts">
+    <li>
+      <p class="attempt">
+  <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
+  · <span class="duration">&#60; 1 ms</span>
+  · <time datetime="2026-12-06T21:06:20.270502728Z">Dec 6, 2026, 9:06:20 pm UTC</time>
+  · <code>scenario-v9gftX.json</code>
+</p>
+      
+    </li>
+  </ol>
+</details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-example-21-combat.potion_healing-near_full" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details></li>
+  </ul>
+  </details>
+</section>
+          
+<details class="case" data-status="Not yet proven" data-tags="healing" data-search="RPG combat Potions cannot heal past maximum HP The legacy potion should respect maximum HP healing A hero has 90 HP The hero drinks a legacy potion The hero has 100 HP" data-case="case-scenario-combat.legacy_cap">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Not yet proven</span>
+    <span class="row-text">
+      <span class="case-breadcrumb">RPG combat › Potions cannot heal past maximum HP</span>
+      <span class="row-heading">
+        <span class="row-title">The legacy potion should respect maximum HP<span class="tag">healing</span></span>
+      </span>
+      
+<span class="duration">&#60; 1 ms</span>
+      
+ <span class="row-note"><span aria-hidden="true">· </span><span class="problem-snippet">Expected 100 · Received 110</span></span>
+    </span>
+  </summary>
+  <span class="case-anchor" id="case-scenario-combat.legacy_cap"></span>
+  <div class="case-body">
+    
+    <ol class="step-stack">
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> A hero has 90 HP</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero drinks a legacy potion</p></li>
+  <li data-state="not-yet-proven">
+    <p class="step-line"><span class="step-mark" aria-hidden="true">◇</span><span class="visually-hidden">Not yet proven:</span> <span class="step-label">Then</span> The hero has 100 HP</p>
+    <div class="step-evidence">
+      
+<p class="failure-position-file"><code>tests/rpg_scenarios.rs:53</code></p>
+<div class="failure-tools">
+  <div class="rerun">
+  <div class="command rerun-text" hidden><pre><code>cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.legacy_cap</code></pre></div>
+  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.legacy_cap" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+  <details class="failure-source">
+  <summary>Source</summary>
+  
+
+<div class="code-frame">
+  <p class="frame-file"><code>tests/rpg_scenarios.rs:53:48</code></p>
+<div class="frame-scroll">
+  <pre class="giallo" tabindex="0" style="color:light-dark(#24292E,#E1E4E8);background-color:light-dark(#FFFFFF,#24292E);--frame-line-number-width:3;"><code data-lang="rust"><span class="giallo-l"><span aria-hidden="true" class="giallo-ln">50</span><span style="color:light-dark(#D73A49,#F97583);">                let</span><span style="color:light-dark(#24292E,#E1E4E8);"> healed</span><span style="color:light-dark(#D73A49,#F97583);"> =</span><span style="color:light-dark(#24292E,#E1E4E8);"> starting_hp</span><span style="color:light-dark(#D73A49,#F97583);"> +</span><span style="color:light-dark(#005CC5,#79B8FF);"> POTION_HP</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">51</span><span style="color:light-dark(#24292E,#E1E4E8);">            }</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">52</span><span style="color:light-dark(#6F42C1,#B392F0);">            then!</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#032F62,#9ECBFF);">The hero has 100 HP</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#24292E,#E1E4E8);">,</span><span style="color:light-dark(#D73A49,#F97583);"> |</span><span style="color:light-dark(#24292E,#E1E4E8);">check</span><span style="color:light-dark(#D73A49,#F97583);">|</span><span style="color:light-dark(#24292E,#E1E4E8);"> {</span></span>
+<span class="giallo-l" style="background-color:var(--status-bg, var(--error-bg))"><span aria-hidden="true" class="giallo-ln">53</span><span style="color:light-dark(#24292E,#E1E4E8);">                check</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">expect</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#24292E,#E1E4E8);">healed</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">failing</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">to_equal</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#005CC5,#79B8FF);">MAX_HP</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-caret" aria-hidden="true"><span class="giallo-caret-gutter" aria-hidden="true"></span>                                               <span class="giallo-caret-target">^</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">54</span><span style="color:light-dark(#24292E,#E1E4E8);">            }</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">55</span><span style="color:light-dark(#24292E,#E1E4E8);">        }</span></span>
+<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">56</span><span style="color:light-dark(#24292E,#E1E4E8);">    }</span></span></code></pre>
+</div>
+</div>
+</details>
+</div>
+      
+      <div class="expectation">
+  
+<p class="expectation-call"><code>expect(received).failing().to_equal(expected)</code></p>
+
+<a class="matcher-link" href="#matcher-12">Equal</a>
+  
+<dl class="comparison-values word-diff">
+  <div class="expected"><dt>Expected</dt><dd><pre><mark>100</mark></pre></dd></div>
+  <div class="received"><dt>Received</dt><dd><pre><mark>110</mark></pre></dd></div>
+</dl>
+</div>
+      
+<p class="output-gap">cargo test gives the report no test output; run with nextest to keep it</p>
+    </div>
+  </li>
+</ol>
+    
+
+    <details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>combat.legacy_cap</code></dd></div>
+    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
+    <div><dt>Native test</dt><dd><code>rpg_combat::potion_cap::legacy_cap</code></dd></div>
+  </dl>
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+  <ol class="attempts">
+    <li>
+      <p class="attempt">
+  <span class="attempt-outcome" data-status="Not yet proven"><span class="mark" aria-hidden="true"></span>Not yet proven at Then</span>
+  · <span class="duration">&#60; 1 ms</span>
+  · <time datetime="2026-12-06T21:06:20.270607319Z">Dec 6, 2026, 9:06:20 pm UTC</time>
+  · <code>scenario-KDrz5R.json</code>
+</p>
+    </li>
+  </ol>
+</details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-scenario-combat.legacy_cap" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details>
+        </div>
+        </details>
+      </div>
+      
+<details class="case" data-status="Passed" data-tags="" data-search="RPG combat The hero collects the chest&#39;s loot A chest holds a key, two coins and a potion The hero opens the chest The hero receives a key The chest gives exactly its listed loot in any order" data-case="case-scenario-combat.chest_loot">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Passed</span>
+    <span class="row-text">
+      <span class="case-breadcrumb">RPG combat</span>
+      <span class="row-heading">
+        <span class="row-title">The hero collects the chest&#39;s loot</span>
+      </span>
+      
+<span class="duration">&#60; 1 ms</span>
+      
+    </span>
+  </summary>
+  <span class="case-anchor" id="case-scenario-combat.chest_loot"></span>
+  <div class="case-body">
+    
+    <ol class="step-stack">
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> A chest holds a key, two coins and a potion</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero opens the chest</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Then</span> The hero receives a key</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">And</span> The chest gives exactly its listed loot in any order</p></li>
+</ol>
+    
+
+    <details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>combat.chest_loot</code></dd></div>
+    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
+    <div><dt>Native test</dt><dd><code>rpg_combat::chest_loot</code></dd></div>
+  </dl>
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+  <div class="rerun">
+  <div class="command rerun-text"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> given-when-then</span><span style="color: light-dark(#032F62, #9ECBFF);"> rerun</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-from</span><span style="color: light-dark(#032F62, #9ECBFF);"> target/given-when-then/demo/report.json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-case</span><span style="color: light-dark(#032F62, #9ECBFF);"> combat.chest_loot</span></span></code></pre></div>
+  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.chest_loot" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+  <ol class="attempts">
+    <li>
+      <p class="attempt">
+  <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
+  · <span class="duration">&#60; 1 ms</span>
+  · <time datetime="2026-12-06T21:06:20.270466958Z">Dec 6, 2026, 9:06:20 pm UTC</time>
+  · <code>scenario-TG1slz.json</code>
+</p>
+      
+    </li>
+  </ol>
+</details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-scenario-combat.chest_loot" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details>
+      
+<details class="case" data-status="Passed" data-tags="" data-search="RPG combat A sword hit deals 8 to 12 damage The sword rolls 10 damage The hero hits the training dummy The damage is between 8 and 12" data-case="case-scenario-combat.sword_damage">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Passed</span>
+    <span class="row-text">
+      <span class="case-breadcrumb">RPG combat</span>
+      <span class="row-heading">
+        <span class="row-title">A sword hit deals 8 to 12 damage</span>
+      </span>
+      
+<span class="duration">&#60; 1 ms</span>
+      
+    </span>
+  </summary>
+  <span class="case-anchor" id="case-scenario-combat.sword_damage"></span>
+  <div class="case-body">
+    
+    <ol class="step-stack">
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> The sword rolls 10 damage</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero hits the training dummy</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Then</span> The damage is between 8 and 12</p></li>
+</ol>
+    
+
+    <details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>combat.sword_damage</code></dd></div>
+    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
+    <div><dt>Native test</dt><dd><code>rpg_combat::sword_damage</code></dd></div>
+  </dl>
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+  <div class="rerun">
+  <div class="command rerun-text"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> given-when-then</span><span style="color: light-dark(#032F62, #9ECBFF);"> rerun</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-from</span><span style="color: light-dark(#032F62, #9ECBFF);"> target/given-when-then/demo/report.json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-case</span><span style="color: light-dark(#032F62, #9ECBFF);"> combat.sword_damage</span></span></code></pre></div>
+  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.sword_damage" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+  <ol class="attempts">
+    <li>
+      <p class="attempt">
+  <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
+  · <span class="duration">&#60; 1 ms</span>
+  · <time datetime="2026-12-06T21:06:20.270890301Z">Dec 6, 2026, 9:06:20 pm UTC</time>
+  · <code>scenario-FMr4qm.json</code>
+</p>
+      
+    </li>
+  </ol>
+</details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-scenario-combat.sword_damage" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details>
+      
+<details class="case" data-status="Passed" data-tags="" data-search="RPG combat Fireball needs five mana The hero has three mana The hero casts Fireball Fireball fails The reason is OutOfMana" data-case="case-scenario-combat.spell_cost">
+  <summary class="row">
+    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Passed</span>
+    <span class="row-text">
+      <span class="case-breadcrumb">RPG combat</span>
+      <span class="row-heading">
+        <span class="row-title">Fireball needs five mana</span>
+      </span>
+      
+<span class="duration">&#60; 1 ms</span>
+      
+    </span>
+  </summary>
+  <span class="case-anchor" id="case-scenario-combat.spell_cost"></span>
+  <div class="case-body">
+    
+    <ol class="step-stack">
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> The hero has three mana</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero casts Fireball</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Then</span> Fireball fails</p></li>
+  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">And</span> The reason is OutOfMana</p></li>
+</ol>
+    
+
+    <details class="case-details">
+  <summary>Details</summary>
+  <dl class="values">
+    <div><dt>Behavior ID</dt><dd><code>combat.spell_cost</code></dd></div>
+    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
+    <div><dt>Native test</dt><dd><code>rpg_combat::spell_cost</code></dd></div>
+  </dl>
+  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
+  <div class="rerun">
+  <div class="command rerun-text"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> given-when-then</span><span style="color: light-dark(#032F62, #9ECBFF);"> rerun</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-from</span><span style="color: light-dark(#032F62, #9ECBFF);"> target/given-when-then/demo/report.json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-case</span><span style="color: light-dark(#032F62, #9ECBFF);"> combat.spell_cost</span></span></code></pre></div>
+  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.spell_cost" aria-label="Copy rerun command">Copy rerun command</button>
+</div>
+  <ol class="attempts">
+    <li>
+      <p class="attempt">
+  <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
+  · <span class="duration">&#60; 1 ms</span>
+  · <time datetime="2026-12-06T21:06:20.27074435Z">Dec 6, 2026, 9:06:20 pm UTC</time>
+  · <code>scenario-0FeiHH.json</code>
+</p>
+      
+    </li>
+  </ol>
+</details>
+    <div class="case-share">
+  <button type="button" class="copy-case-link" data-case-link="case-scenario-combat.spell_cost" aria-label="Copy case link">Copy case link</button>
+  <pre class="case-link-text" hidden></pre>
+</div>
+  </div>
+</details>
+      </details>
+    </section>
+    <section class="feature">
       <details class="group">
       <summary><h3>Checkout<span class="group-counts"> · 3 passed · 1 not run · 1 to do</span></h3></summary>
       <div class="rule">
@@ -1116,7 +1546,7 @@ dl.values dd > code,
   <dl class="values">
     <div><dt>Behavior ID</dt><dd><code>checkout.member_discount</code></dd></div>
     <div><dt>Binary</dt><dd><code>given-when-then::checkout_scenarios</code></dd></div>
-    <div><dt>Native test</dt><dd><code>scenario_checkout_dmember_udiscount_example_standard_order</code></dd></div>
+    <div><dt>Native test</dt><dd><code>checkout::member_discounts::member_discount_applies::standard_order</code></dd></div>
     <div><dt>Example values</dt><dd>Subtotal cents 10000 · Expected discount cents 1000</dd></div>
   </dl>
   <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
@@ -1129,8 +1559,8 @@ dl.values dd > code,
       <p class="attempt">
   <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
   · <span class="duration">&#60; 1 ms</span>
-  · <time datetime="2026-12-06T17:31:26.412283015Z">Dec 6, 2026, 5:31:26 pm UTC</time>
-  · <code>scenario-TC7LIY.json</code>
+  · <time datetime="2026-12-06T21:06:20.268483514Z">Dec 6, 2026, 9:06:20 pm UTC</time>
+  · <code>scenario-2OvGkf.json</code>
 </p>
       
     </li>
@@ -1170,7 +1600,7 @@ dl.values dd > code,
   <dl class="values">
     <div><dt>Behavior ID</dt><dd><code>checkout.member_discount</code></dd></div>
     <div><dt>Binary</dt><dd><code>given-when-then::checkout_scenarios</code></dd></div>
-    <div><dt>Native test</dt><dd><code>scenario_checkout_dmember_udiscount_example_large_order</code></dd></div>
+    <div><dt>Native test</dt><dd><code>checkout::member_discounts::member_discount_applies::large_order</code></dd></div>
     <div><dt>Example values</dt><dd>Subtotal cents 25000 · Expected discount cents 2500</dd></div>
   </dl>
   <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
@@ -1183,8 +1613,8 @@ dl.values dd > code,
       <p class="attempt">
   <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
   · <span class="duration">&#60; 1 ms</span>
-  · <time datetime="2026-12-06T17:31:26.412276155Z">Dec 6, 2026, 5:31:26 pm UTC</time>
-  · <code>scenario-9JiTNb.json</code>
+  · <time datetime="2026-12-06T21:06:20.268482354Z">Dec 6, 2026, 9:06:20 pm UTC</time>
+  · <code>scenario-1zmp6X.json</code>
 </p>
       
     </li>
@@ -1231,7 +1661,7 @@ dl.values dd > code,
   <dl class="values">
     <div><dt>Behavior ID</dt><dd><code>checkout.empty_order</code></dd></div>
     <div><dt>Binary</dt><dd><code>given-when-then::checkout_scenarios</code></dd></div>
-    <div><dt>Native test</dt><dd><code>scenario_checkout_dempty_uorder</code></dd></div>
+    <div><dt>Native test</dt><dd><code>checkout::empty_order</code></dd></div>
   </dl>
   <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
   <div class="rerun">
@@ -1243,8 +1673,8 @@ dl.values dd > code,
       <p class="attempt">
   <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
   · <span class="duration">&#60; 1 ms</span>
-  · <time datetime="2026-12-06T17:31:26.412275895Z">Dec 6, 2026, 5:31:26 pm UTC</time>
-  · <code>scenario-5F6lzD.json</code>
+  · <time datetime="2026-12-06T21:06:20.268478054Z">Dec 6, 2026, 9:06:20 pm UTC</time>
+  · <code>scenario-8IG0uc.json</code>
 </p>
       
     </li>
@@ -1284,7 +1714,7 @@ dl.values dd > code,
   <dl class="values">
     <div><dt>Behavior ID</dt><dd><code>checkout.store_credit</code></dd></div>
     <div><dt>Binary</dt><dd><code>given-when-then::checkout_scenarios</code></dd></div>
-    <div><dt>Native test</dt><dd><code>scenario_checkout_dstore_ucredit</code></dd></div>
+    <div><dt>Native test</dt><dd><code>checkout::store_credit</code></dd></div>
   </dl>
   <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
   <div class="rerun">
@@ -1313,436 +1743,6 @@ dl.values dd > code,
     </details>
     <div class="case-share">
   <button type="button" class="copy-case-link" data-case-link="case-scenario-checkout.gift_card" aria-label="Copy case link">Copy case link</button>
-  <pre class="case-link-text" hidden></pre>
-</div>
-  </div>
-</details>
-      </details>
-    </section>
-    <section class="feature">
-      <details class="group" open>
-      <summary><h3>RPG combat<span class="group-counts"> · 1 failed · 1 not yet proven · 4 passed</span></h3></summary>
-      <div class="rule">
-        <details class="group" open>
-        <summary><h4>Potions cannot heal past maximum HP<span class="group-counts"> · 1 failed · 1 not yet proven · 1 passed</span></h4></summary>
-        <div class="rule-body">
-          
-<section class="scenario-group">
-  <details class="group" open>
-  <summary><h5 class="scenario-heading">A potion restores up to 20 HP<span class="tag">healing</span><span class="group-counts"> · 1 failed · 1 passed</span></h5></summary>
-  <ul class="examples">
-    <li><details class="case" data-status="Failed" data-tags="healing" data-search="RPG combat Potions cannot heal past maximum HP A potion restores up to 20 HP healing A hero has 30 HP The hero drinks a healing potion The hero has 50 HP The hero never exceeds 100 HP injured Starting hp 30 · Expected hp 50" data-case="case-example-21-combat.potion_healing-injured">
-  <summary class="row">
-    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Failed</span>
-    <span class="row-text">
-      <span class="case-breadcrumb">RPG combat › Potions cannot heal past maximum HP › A potion restores up to 20 HP</span>
-      <span class="row-heading">
-        <span class="row-title">Injured</span>
-      </span>
-      
-<span class="duration">214 ms</span>
-      
- <span class="row-note"><span aria-hidden="true">· </span>
-<span class="problem-snippet"><span class="snippet-part">Expected <code class="snippet-expected">50</code></span> <span class="snippet-part">· Received <code class="snippet-received">40</code></span></span></span>
-    </span>
-  </summary>
-  <span class="case-anchor" id="case-example-21-combat.potion_healing-injured"></span>
-  <div class="case-body">
-    
-    <ol class="step-stack">
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> A hero has 30 HP</p></li>
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero drinks a healing potion</p></li>
-  <li data-state="failed">
-    <p class="failing-attempt">Failing attempt 1 of 1</p>
-    <p class="step-line"><span class="step-mark" aria-hidden="true">✕</span><span class="visually-hidden">Failed:</span> <span class="step-label">Then</span> The hero has 50 HP</p>
-    <div class="step-evidence">
-  
-<p class="failure-position-file"><code>tests/rpg_scenarios.rs:33</code></p>
-<div class="failure-tools">
-  <div class="rerun">
-  <div class="command rerun-text" hidden><pre><code>cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.potion_healing/injured</code></pre></div>
-  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.potion_healing/injured" aria-label="Copy rerun command">Copy rerun command</button>
-</div>
-  <details class="failure-source">
-  <summary>Source</summary>
-  
-
-<div class="code-frame">
-  <p class="frame-file"><code>tests/rpg_scenarios.rs:33:42</code></p>
-<div class="frame-scroll">
-  <pre class="giallo" tabindex="0" style="color:light-dark(#24292E,#E1E4E8);background-color:light-dark(#FFFFFF,#24292E);--frame-line-number-width:3;"><code data-lang="rust"><span class="giallo-l"><span aria-hidden="true" class="giallo-ln">30</span><span style="color:light-dark(#D73A49,#F97583);">                    let</span><span style="color:light-dark(#24292E,#E1E4E8);"> healed</span><span style="color:light-dark(#D73A49,#F97583);"> =</span><span style="color:light-dark(#24292E,#E1E4E8);"> (</span><span style="color:light-dark(#24292E,#E1E4E8);">starting_hp</span><span style="color:light-dark(#D73A49,#F97583);"> +</span><span style="color:light-dark(#005CC5,#79B8FF);"> 10</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">min</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#005CC5,#79B8FF);">MAX_HP</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
-<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">31</span><span style="color:light-dark(#24292E,#E1E4E8);">                }</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
-<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">32</span><span style="color:light-dark(#6F42C1,#B392F0);">                then!</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#032F62,#9ECBFF);">The hero has &#60;expected_hp&#62; HP</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#24292E,#E1E4E8);">,</span><span style="color:light-dark(#D73A49,#F97583);"> |</span><span style="color:light-dark(#24292E,#E1E4E8);">check</span><span style="color:light-dark(#D73A49,#F97583);">|</span><span style="color:light-dark(#24292E,#E1E4E8);"> {</span></span>
-<span class="giallo-l" style="background-color:var(--status-bg, var(--error-bg))"><span aria-hidden="true" class="giallo-ln">33</span><span style="color:light-dark(#24292E,#E1E4E8);">                    check</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">expect</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#24292E,#E1E4E8);">healed</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">to_equal</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#24292E,#E1E4E8);">row</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#24292E,#E1E4E8);">expected_hp</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
-<span class="giallo-caret" aria-hidden="true"><span class="giallo-caret-gutter" aria-hidden="true"></span>                                         <span class="giallo-caret-target">^</span></span>
-<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">34</span><span style="color:light-dark(#24292E,#E1E4E8);">                }</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
-<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">35</span><span style="color:light-dark(#6F42C1,#B392F0);">                but!</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#032F62,#9ECBFF);">The hero never exceeds 100 HP</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#24292E,#E1E4E8);">,</span><span style="color:light-dark(#D73A49,#F97583);"> |</span><span style="color:light-dark(#24292E,#E1E4E8);">check</span><span style="color:light-dark(#D73A49,#F97583);">|</span><span style="color:light-dark(#24292E,#E1E4E8);"> {</span></span>
-<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">36</span><span style="color:light-dark(#24292E,#E1E4E8);">                    check</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">expect</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#24292E,#E1E4E8);">healed</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">to_be_in_range</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#D73A49,#F97583);">..=</span><span style="color:light-dark(#005CC5,#79B8FF);">MAX_HP</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span></code></pre>
-</div>
-</div>
-</details>
-</div>
-  
-<p class="example-values">Starting hp 30 · Expected hp 50</p>
-  <div class="expectation">
-  
-<p class="expectation-call"><code>expect(received).to_equal(expected)</code></p>
-
-<a class="matcher-link" href="#matcher-12">Equal</a>
-  
-<dl class="comparison-values word-diff">
-  <div class="expected"><dt>Expected</dt><dd><pre><mark>50</mark></pre></dd></div>
-  <div class="received"><dt>Received</dt><dd><pre><mark>40</mark></pre></dd></div>
-</dl>
-</div>
-  
-<p class="output-gap">cargo test gives the report no test output; run with nextest to keep it</p>
-</div>
-  </li>
-  <li data-state="not-reached"><p class="step-line"><span class="step-label">But</span> The hero never exceeds 100 HP <span class="not-reached">Not reached</span></p></li>
-</ol>
-    
-
-    <details class="case-details">
-  <summary>Details</summary>
-  <dl class="values">
-    <div><dt>Behavior ID</dt><dd><code>combat.potion_healing</code></dd></div>
-    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
-    <div><dt>Native test</dt><dd><code>scenario_combat_dpotion_uhealing_example_injured</code></dd></div>
-  </dl>
-  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
-  <ol class="attempts">
-    <li>
-      <p class="attempt">
-  <span class="attempt-outcome" data-status="Failed"><span class="mark" aria-hidden="true"></span>Panicked at Then</span>
-  · <span class="duration">214 ms</span>
-  · <time datetime="2026-12-06T17:31:26.628822004Z">Dec 6, 2026, 5:31:26 pm UTC</time>
-  · <code>scenario-xbbmBK.json</code>
-</p>
-    </li>
-  </ol>
-</details>
-    <div class="case-share">
-  <button type="button" class="copy-case-link" data-case-link="case-example-21-combat.potion_healing-injured" aria-label="Copy case link">Copy case link</button>
-  <pre class="case-link-text" hidden></pre>
-</div>
-  </div>
-</details></li>
-    <li><details class="case" data-status="Passed" data-tags="healing" data-search="RPG combat Potions cannot heal past maximum HP A potion restores up to 20 HP healing A hero has 95 HP The hero drinks a healing potion The hero has 100 HP The hero never exceeds 100 HP near_full Starting hp 95 · Expected hp 100" data-case="case-example-21-combat.potion_healing-near_full">
-  <summary class="row">
-    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Passed</span>
-    <span class="row-text">
-      <span class="case-breadcrumb">RPG combat › Potions cannot heal past maximum HP › A potion restores up to 20 HP</span>
-      <span class="row-heading">
-        <span class="row-title">Near full</span>
-      </span>
-      
-<span class="duration">&#60; 1 ms</span>
-      
-    </span>
-  </summary>
-  <span class="case-anchor" id="case-example-21-combat.potion_healing-near_full"></span>
-  <div class="case-body">
-    
-    <ol class="step-stack">
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> A hero has 95 HP</p></li>
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero drinks a healing potion</p></li>
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Then</span> The hero has 100 HP</p></li>
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">But</span> The hero never exceeds 100 HP</p></li>
-</ol>
-    
-
-    <details class="case-details">
-  <summary>Details</summary>
-  <dl class="values">
-    <div><dt>Behavior ID</dt><dd><code>combat.potion_healing</code></dd></div>
-    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
-    <div><dt>Native test</dt><dd><code>scenario_combat_dpotion_uhealing_example_near_full</code></dd></div>
-    <div><dt>Example values</dt><dd>Starting hp 95 · Expected hp 100</dd></div>
-  </dl>
-  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
-  <div class="rerun">
-  <div class="command rerun-text"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> given-when-then</span><span style="color: light-dark(#032F62, #9ECBFF);"> rerun</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-from</span><span style="color: light-dark(#032F62, #9ECBFF);"> target/given-when-then/demo/report.json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-case</span><span style="color: light-dark(#032F62, #9ECBFF);"> combat.potion_healing/near_full</span></span></code></pre></div>
-  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.potion_healing/near_full" aria-label="Copy rerun command">Copy rerun command</button>
-</div>
-  <ol class="attempts">
-    <li>
-      <p class="attempt">
-  <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
-  · <span class="duration">&#60; 1 ms</span>
-  · <time datetime="2026-12-06T17:31:26.413935525Z">Dec 6, 2026, 5:31:26 pm UTC</time>
-  · <code>scenario-xvvpNM.json</code>
-</p>
-      
-    </li>
-  </ol>
-</details>
-    <div class="case-share">
-  <button type="button" class="copy-case-link" data-case-link="case-example-21-combat.potion_healing-near_full" aria-label="Copy case link">Copy case link</button>
-  <pre class="case-link-text" hidden></pre>
-</div>
-  </div>
-</details></li>
-  </ul>
-  </details>
-</section>
-          
-<details class="case" data-status="Not yet proven" data-tags="healing" data-search="RPG combat Potions cannot heal past maximum HP The legacy potion should respect maximum HP healing A hero has 90 HP The hero drinks a legacy potion The hero has 100 HP" data-case="case-scenario-combat.legacy_cap">
-  <summary class="row">
-    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Not yet proven</span>
-    <span class="row-text">
-      <span class="case-breadcrumb">RPG combat › Potions cannot heal past maximum HP</span>
-      <span class="row-heading">
-        <span class="row-title">The legacy potion should respect maximum HP<span class="tag">healing</span></span>
-      </span>
-      
-<span class="duration">&#60; 1 ms</span>
-      
- <span class="row-note"><span aria-hidden="true">· </span><span class="problem-snippet">Expected 100 · Received 110</span></span>
-    </span>
-  </summary>
-  <span class="case-anchor" id="case-scenario-combat.legacy_cap"></span>
-  <div class="case-body">
-    
-    <ol class="step-stack">
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> A hero has 90 HP</p></li>
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero drinks a legacy potion</p></li>
-  <li data-state="not-yet-proven">
-    <p class="step-line"><span class="step-mark" aria-hidden="true">◇</span><span class="visually-hidden">Not yet proven:</span> <span class="step-label">Then</span> The hero has 100 HP</p>
-    <div class="step-evidence">
-      
-<p class="failure-position-file"><code>tests/rpg_scenarios.rs:47</code></p>
-<div class="failure-tools">
-  <div class="rerun">
-  <div class="command rerun-text" hidden><pre><code>cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.legacy_cap</code></pre></div>
-  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.legacy_cap" aria-label="Copy rerun command">Copy rerun command</button>
-</div>
-  <details class="failure-source">
-  <summary>Source</summary>
-  
-
-<div class="code-frame">
-  <p class="frame-file"><code>tests/rpg_scenarios.rs:47:52</code></p>
-<div class="frame-scroll">
-  <pre class="giallo" tabindex="0" style="color:light-dark(#24292E,#E1E4E8);background-color:light-dark(#FFFFFF,#24292E);--frame-line-number-width:3;"><code data-lang="rust"><span class="giallo-l"><span aria-hidden="true" class="giallo-ln">44</span><span style="color:light-dark(#D73A49,#F97583);">                    let</span><span style="color:light-dark(#24292E,#E1E4E8);"> healed</span><span style="color:light-dark(#D73A49,#F97583);"> =</span><span style="color:light-dark(#24292E,#E1E4E8);"> starting_hp</span><span style="color:light-dark(#D73A49,#F97583);"> +</span><span style="color:light-dark(#005CC5,#79B8FF);"> POTION_HP</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
-<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">45</span><span style="color:light-dark(#24292E,#E1E4E8);">                }</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
-<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">46</span><span style="color:light-dark(#6F42C1,#B392F0);">                then!</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#032F62,#9ECBFF);">The hero has 100 HP</span><span style="color:light-dark(#032F62,#9ECBFF);">&#34;</span><span style="color:light-dark(#24292E,#E1E4E8);">,</span><span style="color:light-dark(#D73A49,#F97583);"> |</span><span style="color:light-dark(#24292E,#E1E4E8);">check</span><span style="color:light-dark(#D73A49,#F97583);">|</span><span style="color:light-dark(#24292E,#E1E4E8);"> {</span></span>
-<span class="giallo-l" style="background-color:var(--status-bg, var(--error-bg))"><span aria-hidden="true" class="giallo-ln">47</span><span style="color:light-dark(#24292E,#E1E4E8);">                    check</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">expect</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#24292E,#E1E4E8);">healed</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">failing</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#D73A49,#F97583);">.</span><span style="color:light-dark(#6F42C1,#B392F0);">to_equal</span><span style="color:light-dark(#24292E,#E1E4E8);">(</span><span style="color:light-dark(#005CC5,#79B8FF);">MAX_HP</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
-<span class="giallo-caret" aria-hidden="true"><span class="giallo-caret-gutter" aria-hidden="true"></span>                                                   <span class="giallo-caret-target">^</span></span>
-<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">48</span><span style="color:light-dark(#24292E,#E1E4E8);">                }</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
-<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">49</span><span style="color:light-dark(#24292E,#E1E4E8);">            }</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span>
-<span class="giallo-l"><span aria-hidden="true" class="giallo-ln">50</span><span style="color:light-dark(#24292E,#E1E4E8);">        }</span><span style="color:light-dark(#24292E,#E1E4E8);">)</span><span style="color:light-dark(#24292E,#E1E4E8);">;</span></span></code></pre>
-</div>
-</div>
-</details>
-</div>
-      
-      <div class="expectation">
-  
-<p class="expectation-call"><code>expect(received).failing().to_equal(expected)</code></p>
-
-<a class="matcher-link" href="#matcher-12">Equal</a>
-  
-<dl class="comparison-values word-diff">
-  <div class="expected"><dt>Expected</dt><dd><pre><mark>100</mark></pre></dd></div>
-  <div class="received"><dt>Received</dt><dd><pre><mark>110</mark></pre></dd></div>
-</dl>
-</div>
-      
-<p class="output-gap">cargo test gives the report no test output; run with nextest to keep it</p>
-    </div>
-  </li>
-</ol>
-    
-
-    <details class="case-details">
-  <summary>Details</summary>
-  <dl class="values">
-    <div><dt>Behavior ID</dt><dd><code>combat.legacy_cap</code></dd></div>
-    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
-    <div><dt>Native test</dt><dd><code>scenario_combat_dlegacy_ucap</code></dd></div>
-  </dl>
-  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
-  <ol class="attempts">
-    <li>
-      <p class="attempt">
-  <span class="attempt-outcome" data-status="Not yet proven"><span class="mark" aria-hidden="true"></span>Not yet proven at Then</span>
-  · <span class="duration">&#60; 1 ms</span>
-  · <time datetime="2026-12-06T17:31:26.413943046Z">Dec 6, 2026, 5:31:26 pm UTC</time>
-  · <code>scenario-qYxzDS.json</code>
-</p>
-    </li>
-  </ol>
-</details>
-    <div class="case-share">
-  <button type="button" class="copy-case-link" data-case-link="case-scenario-combat.legacy_cap" aria-label="Copy case link">Copy case link</button>
-  <pre class="case-link-text" hidden></pre>
-</div>
-  </div>
-</details>
-        </div>
-        </details>
-      </div>
-      
-<details class="case" data-status="Passed" data-tags="" data-search="RPG combat The hero collects the chest&#39;s loot A chest holds a key, two coins and a potion The hero opens the chest The hero receives a key The chest gives exactly its listed loot in any order" data-case="case-scenario-combat.chest_loot">
-  <summary class="row">
-    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Passed</span>
-    <span class="row-text">
-      <span class="case-breadcrumb">RPG combat</span>
-      <span class="row-heading">
-        <span class="row-title">The hero collects the chest&#39;s loot</span>
-      </span>
-      
-<span class="duration">&#60; 1 ms</span>
-      
-    </span>
-  </summary>
-  <span class="case-anchor" id="case-scenario-combat.chest_loot"></span>
-  <div class="case-body">
-    
-    <ol class="step-stack">
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> A chest holds a key, two coins and a potion</p></li>
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero opens the chest</p></li>
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Then</span> The hero receives a key</p></li>
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">And</span> The chest gives exactly its listed loot in any order</p></li>
-</ol>
-    
-
-    <details class="case-details">
-  <summary>Details</summary>
-  <dl class="values">
-    <div><dt>Behavior ID</dt><dd><code>combat.chest_loot</code></dd></div>
-    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
-    <div><dt>Native test</dt><dd><code>scenario_combat_dchest_uloot</code></dd></div>
-  </dl>
-  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
-  <div class="rerun">
-  <div class="command rerun-text"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> given-when-then</span><span style="color: light-dark(#032F62, #9ECBFF);"> rerun</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-from</span><span style="color: light-dark(#032F62, #9ECBFF);"> target/given-when-then/demo/report.json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-case</span><span style="color: light-dark(#032F62, #9ECBFF);"> combat.chest_loot</span></span></code></pre></div>
-  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.chest_loot" aria-label="Copy rerun command">Copy rerun command</button>
-</div>
-  <ol class="attempts">
-    <li>
-      <p class="attempt">
-  <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
-  · <span class="duration">&#60; 1 ms</span>
-  · <time datetime="2026-12-06T17:31:26.413952486Z">Dec 6, 2026, 5:31:26 pm UTC</time>
-  · <code>scenario-Yxsz5t.json</code>
-</p>
-      
-    </li>
-  </ol>
-</details>
-    <div class="case-share">
-  <button type="button" class="copy-case-link" data-case-link="case-scenario-combat.chest_loot" aria-label="Copy case link">Copy case link</button>
-  <pre class="case-link-text" hidden></pre>
-</div>
-  </div>
-</details>
-      
-<details class="case" data-status="Passed" data-tags="" data-search="RPG combat A sword hit deals 8 to 12 damage The sword rolls 10 damage The hero hits the training dummy The damage is between 8 and 12" data-case="case-scenario-combat.sword_damage">
-  <summary class="row">
-    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Passed</span>
-    <span class="row-text">
-      <span class="case-breadcrumb">RPG combat</span>
-      <span class="row-heading">
-        <span class="row-title">A sword hit deals 8 to 12 damage</span>
-      </span>
-      
-<span class="duration">&#60; 1 ms</span>
-      
-    </span>
-  </summary>
-  <span class="case-anchor" id="case-scenario-combat.sword_damage"></span>
-  <div class="case-body">
-    
-    <ol class="step-stack">
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> The sword rolls 10 damage</p></li>
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero hits the training dummy</p></li>
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Then</span> The damage is between 8 and 12</p></li>
-</ol>
-    
-
-    <details class="case-details">
-  <summary>Details</summary>
-  <dl class="values">
-    <div><dt>Behavior ID</dt><dd><code>combat.sword_damage</code></dd></div>
-    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
-    <div><dt>Native test</dt><dd><code>scenario_combat_dsword_udamage</code></dd></div>
-  </dl>
-  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
-  <div class="rerun">
-  <div class="command rerun-text"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> given-when-then</span><span style="color: light-dark(#032F62, #9ECBFF);"> rerun</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-from</span><span style="color: light-dark(#032F62, #9ECBFF);"> target/given-when-then/demo/report.json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-case</span><span style="color: light-dark(#032F62, #9ECBFF);"> combat.sword_damage</span></span></code></pre></div>
-  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.sword_damage" aria-label="Copy rerun command">Copy rerun command</button>
-</div>
-  <ol class="attempts">
-    <li>
-      <p class="attempt">
-  <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
-  · <span class="duration">&#60; 1 ms</span>
-  · <time datetime="2026-12-06T17:31:26.413949626Z">Dec 6, 2026, 5:31:26 pm UTC</time>
-  · <code>scenario-2xWaXv.json</code>
-</p>
-      
-    </li>
-  </ol>
-</details>
-    <div class="case-share">
-  <button type="button" class="copy-case-link" data-case-link="case-scenario-combat.sword_damage" aria-label="Copy case link">Copy case link</button>
-  <pre class="case-link-text" hidden></pre>
-</div>
-  </div>
-</details>
-      
-<details class="case" data-status="Passed" data-tags="" data-search="RPG combat Fireball needs five mana The hero has three mana The hero casts Fireball Fireball fails The reason is OutOfMana" data-case="case-scenario-combat.spell_cost">
-  <summary class="row">
-    <span class="mark" aria-hidden="true"></span><span class="visually-hidden">Passed</span>
-    <span class="row-text">
-      <span class="case-breadcrumb">RPG combat</span>
-      <span class="row-heading">
-        <span class="row-title">Fireball needs five mana</span>
-      </span>
-      
-<span class="duration">&#60; 1 ms</span>
-      
-    </span>
-  </summary>
-  <span class="case-anchor" id="case-scenario-combat.spell_cost"></span>
-  <div class="case-body">
-    
-    <ol class="step-stack">
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Given</span> The hero has three mana</p></li>
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">When</span> The hero casts Fireball</p></li>
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">Then</span> Fireball fails</p></li>
-  <li data-state="passed"><p class="step-line"><span class="step-mark" aria-hidden="true">✓</span><span class="visually-hidden">Passed:</span> <span class="step-label">And</span> The reason is OutOfMana</p></li>
-</ol>
-    
-
-    <details class="case-details">
-  <summary>Details</summary>
-  <dl class="values">
-    <div><dt>Behavior ID</dt><dd><code>combat.spell_cost</code></dd></div>
-    <div><dt>Binary</dt><dd><code>given-when-then::rpg_scenarios</code></dd></div>
-    <div><dt>Native test</dt><dd><code>scenario_combat_dspell_ucost</code></dd></div>
-  </dl>
-  <p class="reason">Run in the original workspace with <code>--from</code> pointing to the saved <code>report.json</code> at its current location.</p>
-  <div class="rerun">
-  <div class="command rerun-text"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> given-when-then</span><span style="color: light-dark(#032F62, #9ECBFF);"> rerun</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-from</span><span style="color: light-dark(#032F62, #9ECBFF);"> target/given-when-then/demo/report.json</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-case</span><span style="color: light-dark(#032F62, #9ECBFF);"> combat.spell_cost</span></span></code></pre></div>
-  <button type="button" class="copy-command" data-command="cargo given-when-then rerun --from target/given-when-then/demo/report.json --case combat.spell_cost" aria-label="Copy rerun command">Copy rerun command</button>
-</div>
-  <ol class="attempts">
-    <li>
-      <p class="attempt">
-  <span class="attempt-outcome" data-status="Passed"><span class="mark" aria-hidden="true"></span>Passed</span>
-  · <span class="duration">&#60; 1 ms</span>
-  · <time datetime="2026-12-06T17:31:26.413937055Z">Dec 6, 2026, 5:31:26 pm UTC</time>
-  · <code>scenario-PhhzWh.json</code>
-</p>
-      
-    </li>
-  </ol>
-</details>
-    <div class="case-share">
-  <button type="button" class="copy-case-link" data-case-link="case-scenario-combat.spell_cost" aria-label="Copy case link">Copy case link</button>
   <pre class="case-link-text" hidden></pre>
 </div>
   </div>
@@ -1891,33 +1891,33 @@ dl.values dd > code,
     <details class="run-details">
   <summary>Run details</summary>
   <dl class="values">
-    <div><dt>Run</dt><dd><code>run-20261206T173123Z-T6m13r</code></dd></div>
-    <div><dt>Duration</dt><dd>3.4 s</dd></div>
+    <div><dt>Run</dt><dd><code>run-20261206T210617Z-IMhH5i</code></dd></div>
+    <div><dt>Duration</dt><dd>3.0 s</dd></div>
     <div><dt>Command</dt><dd class="command"><pre class="giallo" style="color: light-dark(#24292E, #E1E4E8); background-color: light-dark(#FFFFFF, #24292E);" ><code data-lang="shellscript"><span class="giallo-l"><span style="color: light-dark(#6F42C1, #B392F0);">cargo</span><span style="color: light-dark(#032F62, #9ECBFF);"> test</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-test</span><span style="color: light-dark(#032F62, #9ECBFF);"> rpg_scenarios</span><span style="color: light-dark(#005CC5, #79B8FF);"> -</span><span style="color: light-dark(#005CC5, #79B8FF);">-test</span><span style="color: light-dark(#032F62, #9ECBFF);"> checkout_scenarios</span></span></code></pre></dd></div>
     <div><dt>Exit</dt><dd>Exit code 101</dd></div>
     
-<div><dt>Start and end commit</dt><dd><code>d40f228e1cf39a476555146c13c07266577447c4</code></dd></div>
+<div><dt>Start and end commit</dt><dd><code>13932de80ddf2b7cee6206705c38ecd40cc01506</code></dd></div>
     
 <div><dt>Start and end Git status</dt><dd><pre class="git-status"> M tests/rpg_scenarios.rs
 </pre></dd></div>
     
-<div><dt>Test binaries listed</dt><dd>2 · 2.2 s</dd></div>
-<div><dt>Catalogs collected</dt><dd>2 · 9 ms</dd></div>
+<div><dt>Test binaries listed</dt><dd>2 · 2.1 s</dd></div>
+<div><dt>Catalogs collected</dt><dd>2 · 32 ms</dd></div>
   </dl>
-  <div class="case-evidence">
-    <p><strong><code>given-when-then::checkout_scenarios</code></strong></p>
-    <dl class="values">
-      <div><dt>Path</dt><dd><code>target/debug/deps/checkout_scenarios</code></dd></div>
-      
-<div><dt>Start and end SHA-256</dt><dd><code>00147a3b9b83600eea04593101ec882a7e0f79860d6aadc5e09c7d8f92fac77a</code></dd></div>
-    </dl>
-  </div>
   <div class="case-evidence">
     <p><strong><code>given-when-then::rpg_scenarios</code></strong></p>
     <dl class="values">
       <div><dt>Path</dt><dd><code>target/debug/deps/rpg_scenarios</code></dd></div>
       
-<div><dt>Start and end SHA-256</dt><dd><code>142493ff86bcfbe5eddc4f37757a1f7080f656d8d1131dbac23c00e5b4865dac</code></dd></div>
+<div><dt>Start and end SHA-256</dt><dd><code>b7f902ed704e38376ed631b71b328377652c695efbb314846106c16e785349d7</code></dd></div>
+    </dl>
+  </div>
+  <div class="case-evidence">
+    <p><strong><code>given-when-then::checkout_scenarios</code></strong></p>
+    <dl class="values">
+      <div><dt>Path</dt><dd><code>target/debug/deps/checkout_scenarios</code></dd></div>
+      
+<div><dt>Start and end SHA-256</dt><dd><code>682ecba07989ce163580b067779e4ce334b5e2f3e3dc6c26aaaf8f3adc189828</code></dd></div>
     </dl>
   </div>
 </details>
