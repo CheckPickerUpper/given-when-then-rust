@@ -12,7 +12,7 @@ Install `cargo-given-when-then` from your local checkout:
 cargo install --locked --path scenario-runner
 ```
 
-## Checks
+## Verification
 
 Run formatting, lints, and the full workspace test suite before sending a change:
 
@@ -24,8 +24,11 @@ cargo test --workspace
 
 The workspace denies compiler warnings, `unsafe_code`, `unreachable_pub`, and pedantic Clippy lints in `Cargo.toml`.
 
-## Sending changes
+## Scope and sending changes
 
 Report bugs or request features at https://github.com/CheckPickerUpper/given-when-then-rust/issues.
 
-Keep each pull request focused on one logical change, and verify that all three commands above pass locally before opening it.
+- Open an issue first before larger API or macro changes so we agree on direction before code is written.
+- Scenarios stay native Rust items (`#[feature]`, `#[rule]`, `#[scenario]`). Pull requests adding an external `.feature` file parser are out of scope.
+- If you use an AI tool to help write a pull request, read every line, verify the behavior yourself, and make sure the three commands above pass locally before opening it.
+- Keep each pull request focused on one logical change.

@@ -162,7 +162,7 @@ Also see the [RPG potion failure screenshot](assets/rpg-healing-failure.png),
 | Filter runs, inspect exit codes, rerun one case, compare runs, or set up CI | [Running scenarios and CI](docs/running-and-ci.md) |
 | Configure report settings, statuses, provenance checks, and run files | [HTML report and settings](docs/html-report.md) |
 | Run or render Gleam, Odin, Go, and roblox-ts suites with the shared runner | [Other languages](docs/other-languages.md) |
-| Build, test, and contribute changes to this repository | [Contributing](docs/contributing.md) |
+| Build, test, and contribute changes to this repository | [Contributing](CONTRIBUTING.md) |
 
 ## Versions
 
