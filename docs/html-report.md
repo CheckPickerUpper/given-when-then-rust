@@ -31,7 +31,7 @@ Expanding a case reveals:
 - Step-placed diffs that show Expected and Received values directly under the step that failed or matched unexpectedly.
 - Collapsible syntax-highlighted source frames for failure locations (with helper call-site lines).
 - Retry attempt history when a runner recorded more than one attempt.
-- A **Copy rerun command** button on runnable cases (except Odin) that copies the single-case rerun command (`cargo given-when-then rerun` for Rust and Gleam, or the language runner's single-case command for Go and Luau).
+- A **Copy rerun command** button on runnable cases that copies the single-case `cargo given-when-then rerun` command.
 
 ## Run directory layout
 
@@ -64,7 +64,7 @@ Every key is optional. Unknown keys or invalid values exit with code `2` before 
 | `title` | Any string | `"Scenario report"` | Page title shown in `report.html`. |
 | `open` | `"always"`, `"on-failure"`, `"never"` | `"never"` | Controls browser launch after writing `report.html`. `"on-failure"` opens for **Failed**, **Unexpected pass**, or **Incomplete** runs. |
 | `slow` | Positive duration string such as `"2s"` or `"500ms"` | `"5s"` | Marks a case slow when its latest attempt takes at least this long. Zero and negative values are refused. |
-| `retries` | Non-negative integer (`u32`) | `0` | Retry count used by the `gleam` and `odin` runners. Rust suites configure retries in a nextest profile. |
+| `retries` | Non-negative integer (`u32`) | `0` | Rust suites configure retries in a nextest profile rather than this key. |
 
 Example `.config/given-when-then.toml`:
 

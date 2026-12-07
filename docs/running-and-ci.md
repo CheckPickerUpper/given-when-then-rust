@@ -72,7 +72,7 @@ cargo given-when-then rerun --from target/given-when-then/run-20260401T120000Z-a
 
 For a scenario without `examples!`, pass `--case <behavior>`. For an example row, pass `--case <behavior>/<example_key>`.
 
-`rerun` reuses the saved runner, build flags, and exact native test selection, including tests marked with `#[ignore = "..."]`. In Rust and Gleam reports, expanding a runnable case shows a **Copy rerun command** button that copies this command.
+`rerun` reuses the saved runner, build flags, and exact native test selection, including tests marked with `#[ignore = "..."]`. Expanding a runnable case in the report shows a **Copy rerun command** button that copies this command.
 
 ## Comparing two runs
 
@@ -86,7 +86,7 @@ cargo given-when-then compare \
 
 Pass `--report-dir <PATH>` to choose where the new comparison directory is created; otherwise it is written beside the current run. The command writes `report.html` and `comparison.json` (`schema_version: 2`) and prints both paths.
 
-The comparison page groups cases into regressions, newly passing cases, declaration changes (feature, rule, scenario, steps, skip reason, or example values), other status changes, added or removed cases, and unchanged cases. `compare` accepts `report.json` schema versions 1, 2, and 3 from Rust, Go, roblox-ts (Luau), Gleam, and Odin runs.
+The comparison page groups cases into regressions, newly passing cases, declaration changes (feature, rule, scenario, steps, skip reason, or example values), other status changes, added or removed cases, and unchanged cases. `compare` accepts `report.json` schema versions 1, 2, and 3.
 
 ## Validating settings before a run
 
@@ -102,7 +102,7 @@ cargo given-when-then check-settings .
 
 | Exit code | Meaning |
 | --- | --- |
-| `0` | The run (including `render-luau`) succeeded and every selected case wrote a readable result, or `compare`, `check-settings`, or `render-go` succeeded. |
+| `0` | The run succeeded and every selected case wrote a readable result, or `compare` or `check-settings` succeeded. |
 | `2` | The command refused to run or could not finish: invalid or duplicate settings, bad arguments, missing files, or a report write error. |
 | `3` | The test runner exited `0`, yet at least one selected case had no readable saved result. Both `report.html` and `report.json` are still written, and each missing case is named on stderr. |
 | Runner exit code | Non-zero exit code from the test runner (forwarded as a `u8`), or `1` when the runner was terminated by a signal. |
