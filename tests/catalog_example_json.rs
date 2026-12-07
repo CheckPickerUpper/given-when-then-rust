@@ -1,10 +1,10 @@
 use given_when_then::scenario_catalog::CatalogExample;
 
 #[test]
-fn open_source_9l5m_catalog_keeps_example_integers_exact() {
+fn catalog_keeps_example_integers_exact() {
     let authored = r#"{
         "key": "large_score",
-        "native_test": "open_source_9l5m_exact_integer_test",
+        "native_test": "exact_integer_test",
         "values": {"score": 18446744073709551617, "penalty": -9223372036854775809},
         "steps": {
             "given": {"primary": "The player has 18446744073709551617 points", "additional": []},

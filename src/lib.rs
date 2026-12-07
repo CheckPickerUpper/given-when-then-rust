@@ -63,7 +63,7 @@ pub use expectation::{Expectation, FailingExpectation, expect};
 /// ```compile_fail,E0277,test_harness
 /// #[given_when_then::feature("Healing")]
 /// mod healing {
-///     #[scenario(behavior = "proof.open_source_a70y_integer_range_advice", "Healing restores at least 50 HP")]
+///     #[scenario(behavior = "healing.integer_range_advice", "Healing restores at least 50 HP")]
 ///     fn healing_restores_health() {
 ///         given!("The hero has 30 HP", { let health = 30_u16; });
 ///         when!("The hero heals", { let restored = health + 20; });
@@ -80,7 +80,7 @@ pub use expectation::{Expectation, FailingExpectation, expect};
 /// ```test_harness
 /// #[given_when_then::feature("Healing")]
 /// mod healing {
-///     #[scenario(behavior = "proof.open_source_a70y_float_ordering", "A potion recovers over half a charge")]
+///     #[scenario(behavior = "healing.float_ordering", "A potion recovers over half a charge")]
 ///     fn potion_recovers_charge() {
 ///         given!("An empty charge meter", { let charge = 0.0_f64; });
 ///         when!("The potion adds 0.6 of a charge", { let restored = charge + 0.6; });

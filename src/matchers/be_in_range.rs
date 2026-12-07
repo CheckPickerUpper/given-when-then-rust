@@ -44,10 +44,10 @@ impl<Received: RangeInteger, Mode: AssertionMode> Expectation<Received, Mode> {
     /// ```
     /// use given_when_then::expect;
     ///
-    /// # fn open_source_emvk_integer_bounds() {
+    /// # fn integer_bounds() {
     /// expect(15_i16).to_be_in_range(10..=20);
     /// # }
-    /// # open_source_emvk_integer_bounds();
+    /// # integer_bounds();
     /// ```
     ///
     /// Range checks accept primitive integer types.
@@ -55,10 +55,10 @@ impl<Received: RangeInteger, Mode: AssertionMode> Expectation<Received, Mode> {
     /// ```compile_fail,E0599
     /// use given_when_then::expect;
     ///
-    /// # fn open_source_emvk_string_ordering_is_not_an_integer_bound() {
+    /// # fn string_ordering_is_not_an_integer_bound() {
     /// expect("medium").to_be_in_range("low"..="top");
     /// # }
-    /// # open_source_emvk_string_ordering_is_not_an_integer_bound();
+    /// # string_ordering_is_not_an_integer_bound();
     /// ```
     ///
     /// # Panics
