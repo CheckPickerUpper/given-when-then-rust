@@ -3,9 +3,12 @@ name = "cargo-given-when-then"
 version = "0.3.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-description = "Run a workspace's scenario tests once and write the scenario report"
+description = "Cargo subcommand that runs Given/When/Then tests with cargo test or nextest and writes HTML reports"
 publish = ["crates-io"]
+homepage = "https://checkpickerupper.github.io/given-when-then-rust/"
 repository = "https://github.com/CheckPickerUpper/given-when-then-rust"
+keywords = ["bdd", "test-runner", "html-report", "nextest", "testing"]
+categories = ["development-tools::cargo-plugins", "development-tools::testing", "command-line-utilities"]
 readme = "../README.md"
 include = ["/src/**", "/LICENSE-APACHE", "/LICENSE-MIT"]
 

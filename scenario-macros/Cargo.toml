@@ -5,7 +5,10 @@ edition = "2024"
 license = "MIT OR Apache-2.0"
 description = "Scenario catalog and native Rust test generation"
 publish = ["crates-io"]
+homepage = "https://checkpickerupper.github.io/given-when-then-rust/"
 repository = "https://github.com/CheckPickerUpper/given-when-then-rust"
+keywords = ["bdd", "testing"]
+categories = ["development-tools::testing", "development-tools::procedural-macro-helpers"]
 readme = "../README.md"
 include = ["/src/**", "/LICENSE-APACHE", "/LICENSE-MIT"]
 

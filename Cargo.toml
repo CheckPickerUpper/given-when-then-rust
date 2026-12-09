@@ -3,9 +3,12 @@ name = "given-when-then"
 version = "0.3.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
-description = "Rust scenarios that generate native tests and a readable catalog"
+description = "BDD Given/When/Then testing in Rust with native tests, 19 matchers, and standalone HTML reports"
 publish = ["crates-io"]
+homepage = "https://checkpickerupper.github.io/given-when-then-rust/"
 repository = "https://github.com/CheckPickerUpper/given-when-then-rust"
+keywords = ["bdd", "testing", "assertions", "matchers", "html-report"]
+categories = ["development-tools::testing"]
 readme = "README.md"
 include = ["/src/**", "/tests/**", "/LICENSE-APACHE", "/LICENSE-MIT", "/README.md"]
 
