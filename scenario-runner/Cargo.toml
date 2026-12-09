@@ -1,6 +1,6 @@
 [package]
 name = "cargo-given-when-then"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 description = "Cargo subcommand that runs Given/When/Then tests with cargo test or nextest and writes HTML reports"
@@ -17,8 +17,8 @@ base16ct = { version = "1.0.0", features = ["alloc"] }
 camino = "1.2.6"
 cargo_metadata = "0.23.1"
 clap = { version = "4.6.9", default-features = false, features = ["derive", "error-context", "help", "std", "usage"] }
-given-when-then = { path = "..", version = "0.3.0" }
-given-when-then-report = { path = "../scenario-report", version = "0.3.0" }
+given-when-then = { path = "..", version = "0.3.1" }
+given-when-then-report = { path = "../scenario-report", version = "0.3.1" }
 getopts = { version = "0.2.24", default-features = false }
 jiff = { version = "1.0.1", default-features = false, features = ["std"] }
 nextest-metadata = "0.15.0"

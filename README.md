@@ -165,7 +165,7 @@ Also see the [RPG potion failure screenshot](assets/rpg-healing-failure.png),
 
 ## Versions
 
-Both crates are published on crates.io at version `0.3.0`:
+Both crates are published on crates.io at version `0.3.1`:
 [given-when-then](https://crates.io/crates/given-when-then) and
 [cargo-given-when-then](https://crates.io/crates/cargo-given-when-then).
 

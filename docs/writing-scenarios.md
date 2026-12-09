@@ -35,7 +35,7 @@ mod checkout {
 }
 ```
 
-If you renamed the `given-when-then` dependency in `Cargo.toml` (for example, `gwt = { package = "given-when-then", version = "0.3.0" }`), pass `crate = path` in the feature attribute:
+If you renamed the `given-when-then` dependency in `Cargo.toml` (for example, `gwt = { package = "given-when-then", version = "0.3.1" }`), pass `crate = path` in the feature attribute:
 
 ```rust
 #[gwt::feature("Balances", crate = gwt)]
@@ -173,7 +173,7 @@ To use `.await` inside scenario steps, enable the `tokio` feature on `given-when
 
 ```toml
 [dev-dependencies]
-given-when-then = { version = "0.3.0", features = ["tokio"] }
+given-when-then = { version = "0.3.1", features = ["tokio"] }
 ```
 
 Mark the scenario function with standard Rust `async fn`:
