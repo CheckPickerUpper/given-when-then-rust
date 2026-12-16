@@ -454,7 +454,8 @@ impl ReportPage<'_> {
             TestRunner::Go => CodeLanguage::Go,
             TestRunner::CargoTest | TestRunner::Nextest => CodeLanguage::Rust,
             TestRunner::Lune => CodeLanguage::TypeScript,
-            TestRunner::Gleam | TestRunner::Odin => CodeLanguage::Plain,
+            TestRunner::Gleam => CodeLanguage::Gleam,
+            TestRunner::Odin => CodeLanguage::Plain,
         };
         self.highlighter.code_html(language, example)
     }

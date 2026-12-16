@@ -25,6 +25,7 @@ pub(super) enum CodeLanguage {
     Rust,
     TypeScript,
     Lua,
+    Gleam,
     ShellScript,
     /// A file whose language the page does not know, shown without colours.
     Plain,
@@ -38,6 +39,7 @@ impl CodeLanguage {
             Self::Go => "go",
             Self::TypeScript => "typescript",
             Self::Lua => "lua",
+            Self::Gleam => "gleam",
             Self::ShellScript => "shellscript",
             Self::Plain => giallo::PLAIN_GRAMMAR_NAME,
         }
@@ -50,6 +52,7 @@ impl CodeLanguage {
             Some("go") => Self::Go,
             Some("ts" | "tsx" | "mts") => Self::TypeScript,
             Some("lua" | "luau") => Self::Lua,
+            Some("gleam") => Self::Gleam,
             Some("sh") => Self::ShellScript,
             Some(_) | None => Self::Plain,
         }
