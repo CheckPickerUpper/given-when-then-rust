@@ -79,6 +79,12 @@
 <p class="compared-matcher"><code>{{ call }}</code></p>
 {%- endmacro -%}
 
+{%- macro expected_failure_reason(because) -%}
+{%- if let Some(reason) = because %}
+  <p class="compared-refusal">{{ reason }}</p>
+{%- endif -%}
+{%- endmacro -%}
+
 {%- macro comparison_output(output) %}
 {%- if let Some(text) = output %}
 {%- if !text.is_empty() %}
@@ -110,16 +116,16 @@
   <p class="compared-outcome">Matcher refused {{ outcome }}</p>
   <p class="compared-refusal">{{ refusal.reason }}</p>
   {{ matcher_values(refusal.comparison.expected, refusal.comparison.received, refusal.comparison.call(*refusal.intent), false) }}
-  {%- when MatcherEvidence::ExpectedFailure { comparison, position, .. } %}
-  <p class="compared-outcome">Failed as expected {{ outcome }}</p>
+  {%- when MatcherEvidence::ExpectedFailure { comparison, position, because, .. } %}
+  <p class="compared-outcome">Failed as expected {{ outcome }}</p>{{ expected_failure_reason(because) }}
   {%- if position.point().is_some() %}
   {{ matcher_values(comparison.expected, comparison.received, comparison.call(AssertionIntent::ExpectedToFail), false) }}
   {%- else %}
   <p class="compared-refusal"><code>{{ position }}</code></p>
   {{ matcher_values(comparison.expected, comparison.received, self::native_matcher_text(comparison.matcher, comparison.polarity), false) }}
   {%- endif %}
-  {%- when MatcherEvidence::UnexpectedPass { assertion, position, .. } %}
-  <p class="compared-outcome">The comparison marked to fail {{ outcome }} passed</p>
+  {%- when MatcherEvidence::UnexpectedPass { assertion, position, because, .. } %}
+  <p class="compared-outcome">The comparison marked to fail {{ outcome }} passed</p>{{ expected_failure_reason(because) }}
   {%- if position.point().is_some() %}
   {{ matcher_values(assertion.expected, assertion.received, assertion.call(), false) }}
   {%- else %}

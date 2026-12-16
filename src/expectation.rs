@@ -252,6 +252,7 @@ impl<Received, Mode: AssertionMode, Polarity: ExpectationPolarity>
                                 &evidence,
                             ),
                             location,
+                            because: None,
                         }))
                     }
                     Agreement::Mismatch => {
@@ -259,6 +260,7 @@ impl<Received, Mode: AssertionMode, Polarity: ExpectationPolarity>
                             step,
                             failure: retain(id),
                             location,
+                            because: None,
                         }))
                     }
                 };

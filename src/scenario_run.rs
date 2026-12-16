@@ -156,6 +156,62 @@ impl<Position> Panic<Position> {
     }
 }
 
+/// Why text cannot be an expected-failure reason.
+#[derive(Clone, Debug, Eq, Error, PartialEq)]
+#[error("An expected-failure reason cannot be blank, got {value:?}")]
+pub struct BlankExpectedFailureReason {
+    pub value: String,
+}
+
+/// A non-blank, trimmed explanation for why a comparison is marked to fail.
+#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
+#[serde(transparent)]
+pub struct ExpectedFailureReason(String);
+
+impl ExpectedFailureReason {
+    /// The trimmed explanation text.
+    #[must_use]
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl TryFrom<String> for ExpectedFailureReason {
+    type Error = BlankExpectedFailureReason;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        let trimmed = value.trim();
+        if trimmed.is_empty() {
+            return Err(BlankExpectedFailureReason { value });
+        }
+        if trimmed.len() == value.len() {
+            return Ok(Self(value));
+        }
+        Ok(Self(trimmed.to_owned()))
+    }
+}
+
+impl Display for ExpectedFailureReason {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+fn deserialize_optional_reason<'input, Decoder>(
+    decoder: Decoder,
+) -> Result<Option<ExpectedFailureReason>, Decoder::Error>
+where
+    Decoder: serde::Deserializer<'input>,
+{
+    let Some(text) = Option::<String>::deserialize(decoder)? else {
+        return Ok(None);
+    };
+    match ExpectedFailureReason::try_from(text) {
+        Ok(reason) => Ok(Some(reason)),
+        Err(BlankExpectedFailureReason { .. }) => Ok(None),
+    }
+}
+
 /// A comparison marked `.failing()` in `Then` that mismatched as expected.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ExpectedFailure<Position = SourcePosition> {
@@ -163,6 +219,12 @@ pub struct ExpectedFailure<Position = SourcePosition> {
     pub step: RecordedStepPosition,
     pub failure: ExpectationFailure,
     pub location: AssertionLocation<Position>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_optional_reason",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub because: Option<ExpectedFailureReason>,
 }
 
 impl<Position> ExpectedFailure<Position> {
@@ -172,6 +234,7 @@ impl<Position> ExpectedFailure<Position> {
             step: self.step,
             failure: self.failure,
             location: self.location.map_position(map),
+            because: self.because,
         }
     }
 }
@@ -183,6 +246,12 @@ pub struct UnexpectedPass<Position = SourcePosition> {
     pub step: RecordedStepPosition,
     pub assertion: UnexpectedPassAssertion,
     pub location: AssertionLocation<Position>,
+    #[serde(
+        default,
+        deserialize_with = "deserialize_optional_reason",
+        skip_serializing_if = "Option::is_none"
+    )]
+    pub because: Option<ExpectedFailureReason>,
 }
 
 impl<Position> UnexpectedPass<Position> {
@@ -192,6 +261,7 @@ impl<Position> UnexpectedPass<Position> {
             step: self.step,
             assertion: self.assertion,
             location: self.location.map_position(map),
+            because: self.because,
         }
     }
 }

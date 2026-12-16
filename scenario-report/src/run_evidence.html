@@ -57,9 +57,15 @@
 {%- endif %}
 {%- endmacro -%}
 
+{%- macro expected_failure_reason(because) -%}
+{%- if let Some(reason) = because %}
+  <p class="reason">{{ reason }}</p>
+{%- endif -%}
+{%- endmacro -%}
+
 {%- macro expected_failure_message(expected_failure) -%}
 {%- let failure = expected_failure.failure -%}
-<div class="expectation">
+<div class="expectation">{{ expected_failure_reason(expected_failure.because) }}
   {%- if expected_failure.location.position.point().is_some() %}
   {{ comparison_call(failure, AssertionIntent::ExpectedToFail) }}
   {%- else %}
@@ -77,10 +83,10 @@
   <p class="unexpected-pass-note"><code>{{ self::luau_assertion_call(assertion.matcher, assertion.polarity, AssertionIntent::ExpectedToFail) }}</code> passed unexpectedly. Remove <code>.failing(thenCase)</code> if this behavior is now implemented.</p>
   {%- else %}
   <p class="unexpected-pass-note"><code>{{ assertion.call() }}</code> passed unexpectedly. Remove <code>.failing()</code> if this behavior is now implemented.</p>
-  {%- endif %}
+  {%- endif %}{{ expected_failure_reason(unexpected_pass.because) }}
   {{ matcher_link(assertion.matcher) }}
   {%- else %}
-  <p class="unexpected-pass-note">The Go comparison marked to fail passed.</p>
+  <p class="unexpected-pass-note">The Go comparison marked to fail passed.</p>{{ expected_failure_reason(unexpected_pass.because) }}
   {{ go_matcher(assertion.matcher, assertion.polarity) }}
   {%- endif %}
   <dl class="comparison-values">

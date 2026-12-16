@@ -58,6 +58,7 @@ fn not_yet_proven_outcome(
             received: received.to_owned(),
         },
         location: checkout_assertion_location(call_site),
+        because: None,
     }))
 }
 
@@ -75,6 +76,7 @@ fn unexpected_pass_outcome(
             received: received.to_owned(),
         },
         location: checkout_assertion_location(call_site),
+        because: None,
     }))
 }
 
@@ -226,6 +228,7 @@ fn unexpected_pass_report_with_captured_stderr() -> RunReport {
                 },
                 call_site: StepCallSite::InStep,
             },
+            because: None,
         },
     };
     one_checkout_report(vec![
@@ -435,6 +438,7 @@ fn example_unexpected_pass_strips_its_duplicate_stderr_block_and_keeps_user_prin
                 },
                 call_site: StepCallSite::InStep,
             },
+            because: None,
         },
     };
     let report = one_checkout_report(vec![member_discount_rule(vec![example_row(

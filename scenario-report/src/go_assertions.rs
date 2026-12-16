@@ -467,6 +467,7 @@ impl CheckedGoAssertions {
                         step: marker.step.position,
                         failure: marker.comparison,
                         location: marked_location(marker.location, source),
+                        because: None,
                     }),
                 )))
             }
@@ -487,6 +488,7 @@ impl CheckedGoAssertions {
                             received,
                         },
                         location: marked_location(marker.location, source),
+                        because: None,
                     })),
                 ))
             }

@@ -388,6 +388,7 @@ fn a_failing_mismatch_in_then_passes_the_native_test_and_records_not_yet_proven(
                 },
                 call_site: StepCallSite::InStep,
             },
+            because: None,
         }))
     );
 }
@@ -428,6 +429,7 @@ fn an_unexpected_pass_in_an_example_records_before_failing_and_prints_case_and_l
                 },
                 call_site: StepCallSite::InStep,
             },
+            because: None,
         }))
     );
     let stderr = String::from_utf8_lossy(&output.stderr);
@@ -488,6 +490,7 @@ fn an_unexpected_pass_in_a_single_case_records_outcome() {
                 },
                 call_site: StepCallSite::InStep,
             },
+            because: None,
         }))
     );
 }
@@ -709,6 +712,7 @@ fn not_yet_proven_and_unexpected_pass_round_trip_json_and_map_positions() {
                 column: 9,
             }),
         },
+        because: None,
     }));
 
     let encoded_nyp = serde_json::to_value(&not_yet_proven).expect("NotYetProven encodes to JSON");
@@ -735,6 +739,7 @@ fn not_yet_proven_and_unexpected_pass_round_trip_json_and_map_positions() {
                 position: "tests/example.rs:10:5".to_owned(),
                 call_site: StepCallSite::Called("tests/example.rs:40:9".to_owned()),
             },
+            because: None,
         }))
     );
 
@@ -754,6 +759,7 @@ fn not_yet_proven_and_unexpected_pass_round_trip_json_and_map_positions() {
             },
             call_site: StepCallSite::InStep,
         },
+        because: None,
     }));
 
     let encoded_up =
@@ -781,6 +787,7 @@ fn not_yet_proven_and_unexpected_pass_round_trip_json_and_map_positions() {
                 position: "tests/example.rs:22:17".to_owned(),
                 call_site: StepCallSite::InStep,
             },
+            because: None,
         }))
     );
 }

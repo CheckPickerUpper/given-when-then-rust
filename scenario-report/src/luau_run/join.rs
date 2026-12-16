@@ -660,6 +660,7 @@ impl LuauReportJoin<'_> {
                     step,
                     failure: expectation_failure(comparison),
                     location,
+                    because: None,
                 }))
             }
             ExpectationVerdict::UnexpectedPass => {
@@ -667,6 +668,7 @@ impl LuauReportJoin<'_> {
                     step,
                     assertion: unexpected_pass_assertion(comparison),
                     location,
+                    because: None,
                 }))
             }
         })

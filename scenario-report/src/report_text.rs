@@ -9,13 +9,15 @@ use given_when_then::expectation::{AssertionIntent, AssertionPolarity};
 use given_when_then::matchers::{MatcherId, MatcherKind};
 use given_when_then::panic_location::{CallSiteNotFound, MissingPanicLocation};
 use given_when_then::scenario_catalog::{ScenarioRun, ScenarioSteps, Tag};
-use given_when_then::scenario_run::{NativeFailure, PanicStep, ScenarioCase, ScenarioProgress};
+use given_when_then::scenario_run::{
+    ExpectedFailure, NativeFailure, PanicStep, ScenarioCase, ScenarioProgress,
+};
 use jiff::Timestamp;
 use serde_json::Value;
 use thiserror::Error;
 
 use super::attempt_records::AttemptSequence;
-use super::code_frame::FramedPoint;
+use super::code_frame::{FramedPoint, FramedPosition};
 use super::luau_run::kit_matchers::kit_method_name;
 use super::luau_run_scope::{BuildStage, BuildStageOutcome};
 use super::panic_display::{
@@ -399,25 +401,7 @@ pub(super) fn case_note<'report>(
         }
         CaseStatus::NotYetProven {
             expected_failure, ..
-        } => {
-            let failure = &expected_failure.failure;
-            let text = match failure.polarity {
-                AssertionPolarity::Negated => {
-                    Cow::Borrowed("Failed as expected · Negated comparison")
-                }
-                AssertionPolarity::Affirmed
-                    if failure.expected.contains('\n') || failure.received.contains('\n') =>
-                {
-                    Cow::Borrowed("Expected to fail")
-                }
-                AssertionPolarity::Affirmed => Cow::Owned(format!(
-                    "Expected {} · Received {}",
-                    compact_value(&failure.expected, MAX_COMPARISON_CHARS),
-                    compact_value(&failure.received, MAX_COMPARISON_CHARS),
-                )),
-            };
-            Some(CaseNote::Reason(text))
-        }
+        } => Some(CaseNote::Reason(not_yet_proven_note(expected_failure))),
         CaseStatus::NotRun { exclusion } => {
             Some(CaseNote::Reason(not_run_note(run, *exclusion).into()))
         }
@@ -430,6 +414,33 @@ pub(super) fn case_note<'report>(
             Some(CaseNote::Reason(text))
         }
         CaseStatus::ToDo(impossible) => match *impossible {},
+    }
+}
+
+fn not_yet_proven_note(expected_failure: &ExpectedFailure<FramedPosition>) -> Cow<'_, str> {
+    let failure = &expected_failure.failure;
+    let is_multiline = || failure.expected.contains('\n') || failure.received.contains('\n');
+    match (expected_failure.because.as_ref(), &failure.polarity) {
+        (Some(reason), AssertionPolarity::Negated) => {
+            Cow::Owned(format!("{reason} · Negated comparison"))
+        }
+        (Some(reason), AssertionPolarity::Affirmed) if is_multiline() => {
+            Cow::Borrowed(reason.as_str())
+        }
+        (Some(reason), AssertionPolarity::Affirmed) => Cow::Owned(format!(
+            "{reason} · Expected {} · Received {}",
+            compact_value(&failure.expected, MAX_COMPARISON_CHARS),
+            compact_value(&failure.received, MAX_COMPARISON_CHARS),
+        )),
+        (None, AssertionPolarity::Negated) => {
+            Cow::Borrowed("Failed as expected · Negated comparison")
+        }
+        (None, AssertionPolarity::Affirmed) if is_multiline() => Cow::Borrowed("Expected to fail"),
+        (None, AssertionPolarity::Affirmed) => Cow::Owned(format!(
+            "Expected {} · Received {}",
+            compact_value(&failure.expected, MAX_COMPARISON_CHARS),
+            compact_value(&failure.received, MAX_COMPARISON_CHARS),
+        )),
     }
 }
 

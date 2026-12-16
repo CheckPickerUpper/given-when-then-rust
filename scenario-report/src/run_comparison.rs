@@ -13,8 +13,8 @@ use given_when_then::scenario_catalog::{
     AddressedStep, ScenarioRun, ScenarioSteps, UnresolvedStep,
 };
 use given_when_then::scenario_run::{
-    InterruptedStepTrace, NativeAssertion, NativeFailure, PanicMessage, PanicStep, RecordedStep,
-    ScenarioCase, StepAddress,
+    ExpectedFailureReason, InterruptedStepTrace, NativeAssertion, NativeFailure, PanicMessage,
+    PanicStep, RecordedStep, ScenarioCase, StepAddress,
 };
 use jiff::Timestamp;
 use serde::Serialize;
@@ -237,6 +237,8 @@ pub(super) enum MatcherEvidence<'report> {
         position: &'report FramedPosition,
         #[serde(flatten)]
         comparison: &'report ExpectationFailure,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        because: Option<&'report ExpectedFailureReason>,
     },
     UnexpectedPass {
         step: RecordedStep,
@@ -244,6 +246,8 @@ pub(super) enum MatcherEvidence<'report> {
         position: &'report FramedPosition,
         #[serde(flatten)]
         assertion: &'report UnexpectedPassAssertion,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        because: Option<&'report ExpectedFailureReason>,
     },
 }
 
@@ -581,6 +585,7 @@ fn outcome_detail<'report>(
                 step: RecordedStep::then(expected_failure.step),
                 position: &expected_failure.location.position,
                 comparison: &expected_failure.failure,
+                because: expected_failure.because.as_ref(),
             },
         },
         CaseStatus::UnexpectedPass {
@@ -590,6 +595,7 @@ fn outcome_detail<'report>(
                 step: RecordedStep::then(unexpected_pass.step),
                 position: &unexpected_pass.location.position,
                 assertion: &unexpected_pass.assertion,
+                because: unexpected_pass.because.as_ref(),
             },
         },
         CaseStatus::Failed {
