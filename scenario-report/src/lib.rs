@@ -118,10 +118,10 @@ pub use scenario_filters::{
 };
 pub use selected_results::SelectedResults;
 pub use test_output::{
-    CaseCapture, FlakyPolicy, FlakyRejection, GleamRetryGap, JunitAttemptOutput, JunitCapture,
-    JunitCaseOutput, JunitFlakyRejection, JunitOutput, JunitOutputAssignmentRefusal,
-    JunitTestOutput, OdinRetryGap, OdinRetryIssue, OutputGap, OutputStream, RunOutputs, TestOutput,
-    UnassignedJunitOutput, read_junit_outputs,
+    CaseCapture, FlakyPolicy, FlakyRejection, GleamAttemptOutput, GleamRetryGap,
+    JunitAttemptOutput, JunitCapture, JunitCaseOutput, JunitFlakyRejection, JunitOutput,
+    JunitOutputAssignmentRefusal, JunitTestOutput, OdinRetryGap, OdinRetryIssue, OutputGap,
+    OutputStream, RunOutputs, TestOutput, UnassignedJunitOutput, read_junit_outputs,
 };
 use test_output::{
     CaseOutputs, CaseTestEvidence, assign_case_outputs, assign_gleam_outputs, assign_junit_outputs,

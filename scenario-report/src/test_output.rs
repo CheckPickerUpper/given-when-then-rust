@@ -195,7 +195,7 @@ pub enum RunOutputs {
         reason: OutputGap,
     },
     Gleam {
-        attempts: BTreeMap<String, String>,
+        attempts: BTreeMap<String, GleamAttemptOutput>,
         incomplete: BTreeMap<(String, String), GleamRetryGap>,
     },
     Odin {
@@ -203,6 +203,13 @@ pub enum RunOutputs {
         numbers: BTreeMap<Utf8PathBuf, NonZeroUsize>,
         incomplete: BTreeMap<ScenarioCase<String>, OdinRetryGap>,
     },
+}
+
+/// The standard output and standard error captured for one Gleam attempt.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct GleamAttemptOutput {
+    pub stdout: String,
+    pub stderr: String,
 }
 
 /// A retry and the native evidence available when it wrote no readable attempt.
@@ -391,7 +398,7 @@ pub(super) enum CaseOutputs {
         reason: OutputGap,
     },
     Gleam {
-        attempts: std::sync::Arc<BTreeMap<String, String>>,
+        attempts: std::sync::Arc<BTreeMap<String, GleamAttemptOutput>>,
         incomplete: BTreeMap<(String, String), GleamRetryGap>,
     },
     Odin {
@@ -409,7 +416,7 @@ pub(super) enum CaseTestEvidence {
         rejection: JunitFlakyRejection,
     },
     IncompleteGleamRetry {
-        captures: std::sync::Arc<BTreeMap<String, String>>,
+        captures: std::sync::Arc<BTreeMap<String, GleamAttemptOutput>>,
         gap: GleamRetryGap,
     },
     IncompleteOdinRetry {
@@ -431,7 +438,7 @@ pub enum CaseCapture {
     },
     #[serde(skip)]
     Gleam {
-        attempts: std::sync::Arc<BTreeMap<String, String>>,
+        attempts: std::sync::Arc<BTreeMap<String, GleamAttemptOutput>>,
     },
 }
 
@@ -608,13 +615,13 @@ pub(super) fn assign_saved_outputs(
 
 pub(super) fn assign_gleam_outputs(
     attempts: AttemptSequence<SavedAttempt>,
-    captures: &BTreeMap<String, String>,
+    captures: &BTreeMap<String, GleamAttemptOutput>,
 ) -> AttemptSequence<RecordedAttempt> {
     map_attempts(attempts, |saved| {
         let output = match saved.file.file_name().and_then(|file| captures.get(file)) {
-            Some(text) => TestOutput::OneStream {
-                kept: OutputStream::Stdout,
-                text: text.clone(),
+            Some(streams) => TestOutput::Captured {
+                stdout: streams.stdout.clone(),
+                stderr: streams.stderr.clone(),
             },
             None => TestOutput::NotCaptured {
                 reason: OutputGap::GleamAttemptMissing,
