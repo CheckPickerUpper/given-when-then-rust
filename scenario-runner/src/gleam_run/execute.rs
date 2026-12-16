@@ -39,7 +39,6 @@ struct AttemptFile {
     #[serde(flatten)]
     record: ScenarioRecord<String>,
     stdout: String,
-    #[serde(default)]
     stderr: String,
 }
 
