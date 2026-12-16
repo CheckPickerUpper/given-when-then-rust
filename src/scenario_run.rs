@@ -164,8 +164,8 @@ pub struct BlankExpectedFailureReason {
 }
 
 /// A non-blank, trimmed explanation for why a comparison is marked to fail.
-#[derive(Clone, Debug, Eq, PartialEq, Serialize)]
-#[serde(transparent)]
+#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
+#[serde(try_from = "String")]
 pub struct ExpectedFailureReason(String);
 
 impl ExpectedFailureReason {
@@ -197,21 +197,6 @@ impl Display for ExpectedFailureReason {
     }
 }
 
-fn deserialize_optional_reason<'input, Decoder>(
-    decoder: Decoder,
-) -> Result<Option<ExpectedFailureReason>, Decoder::Error>
-where
-    Decoder: serde::Deserializer<'input>,
-{
-    let Some(text) = Option::<String>::deserialize(decoder)? else {
-        return Ok(None);
-    };
-    match ExpectedFailureReason::try_from(text) {
-        Ok(reason) => Ok(Some(reason)),
-        Err(BlankExpectedFailureReason { .. }) => Ok(None),
-    }
-}
-
 /// A comparison marked `.failing()` in `Then` that mismatched as expected.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ExpectedFailure<Position = SourcePosition> {
@@ -219,11 +204,7 @@ pub struct ExpectedFailure<Position = SourcePosition> {
     pub step: RecordedStepPosition,
     pub failure: ExpectationFailure,
     pub location: AssertionLocation<Position>,
-    #[serde(
-        default,
-        deserialize_with = "deserialize_optional_reason",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub because: Option<ExpectedFailureReason>,
 }
 
@@ -246,11 +227,7 @@ pub struct UnexpectedPass<Position = SourcePosition> {
     pub step: RecordedStepPosition,
     pub assertion: UnexpectedPassAssertion,
     pub location: AssertionLocation<Position>,
-    #[serde(
-        default,
-        deserialize_with = "deserialize_optional_reason",
-        skip_serializing_if = "Option::is_none"
-    )]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub because: Option<ExpectedFailureReason>,
 }
 
