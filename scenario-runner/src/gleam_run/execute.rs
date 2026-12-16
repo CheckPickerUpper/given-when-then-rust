@@ -7,7 +7,8 @@ use std::num::{NonZeroU32, NonZeroUsize};
 use std::process::Command;
 
 use camino::{Utf8Path, Utf8PathBuf};
-use given_when_then::scenario_run::{AttemptNumber, ScenarioRecord};
+use given_when_then::scenario_run::{AttemptNumber, ScenarioCase, ScenarioRecord};
+use given_when_then::{JsonDirectoryEntry, json_directory_entries};
 use given_when_then_report::{
     GleamAttemptOutput, GleamRetryGap, NativeAttemptResult, RunOutputs, RunnerExit,
     native_attempt_result,
@@ -48,9 +49,25 @@ enum AttemptReadCompleteness {
     HasUnreadable,
 }
 
+#[derive(Clone, Copy)]
+enum AttemptConsistency {
+    Consistent,
+    Inconsistent,
+}
+
 struct ReadAttempts {
     attempts: BTreeMap<String, AttemptFile>,
     completeness: AttemptReadCompleteness,
+}
+
+struct AttemptDirectories<'run> {
+    attempts: &'run Utf8Path,
+    positions: &'run Utf8Path,
+}
+
+struct PublishDirectories<'run> {
+    incoming: &'run Utf8Path,
+    attempts: &'run Utf8Path,
 }
 
 struct ProjectRun<'run> {
@@ -59,9 +76,9 @@ struct ProjectRun<'run> {
 }
 
 struct InitialAttempts {
-    completeness: AttemptReadCompleteness,
-    recorded_cases: BTreeSet<String>,
-    failed_cases: BTreeSet<String>,
+    consistency: AttemptConsistency,
+    recorded_cases: BTreeSet<ScenarioCase<String>>,
+    failed_cases: BTreeSet<ScenarioCase<String>>,
 }
 
 struct RetryEvidence {
@@ -109,6 +126,10 @@ pub(super) fn test_projects(
 ) -> Result<Execution, RunRefusal> {
     let mut log = OutputLog::create(run.root.join("gleam-test.log"))?;
     let positions = run.attempts.join(".positions");
+    let directories = AttemptDirectories {
+        attempts: &run.attempts,
+        positions: &positions,
+    };
     let mut project_runs = Vec::with_capacity(projects.len());
     for project in projects {
         let selected = project
@@ -125,8 +146,7 @@ pub(super) fn test_projects(
         let invocation = run_project(
             project,
             &selected,
-            &run.attempts,
-            &positions,
+            &directories,
             NonZeroUsize::MIN,
             &mut log,
         )?;
@@ -138,7 +158,11 @@ pub(super) fn test_projects(
     let read = read_attempts(&run.attempts)?;
     match NonZeroU32::new(retries) {
         None => Ok(Execution {
-            exit: combine_initial_exits(project_runs),
+            exit: combine_exits(
+                project_runs
+                    .into_iter()
+                    .map(|project_run| project_run.initial_exit),
+            ),
             outputs: RunOutputs::Gleam {
                 attempts: read.attempts.into_iter().map(attempt_capture).collect(),
                 incomplete: BTreeMap::new(),
@@ -151,14 +175,7 @@ pub(super) fn test_projects(
                 captures: read.attempts.into_iter().map(attempt_capture).collect(),
                 incomplete: BTreeMap::new(),
             };
-            let exit = retry_projects(
-                project_runs,
-                retries,
-                initial,
-                &positions,
-                &run.attempts,
-                &mut evidence,
-            )?;
+            let exit = retry_projects(project_runs, retries, initial, &directories, &mut evidence)?;
             Ok(Execution {
                 exit,
                 outputs: RunOutputs::Gleam {
@@ -181,20 +198,37 @@ fn attempt_capture((file, attempt): (String, AttemptFile)) -> (String, GleamAtte
 }
 
 fn summarize_initial_attempts(read: &ReadAttempts) -> InitialAttempts {
+    let mut consistency = match read.completeness {
+        AttemptReadCompleteness::AllReadable => AttemptConsistency::Consistent,
+        AttemptReadCompleteness::HasUnreadable => AttemptConsistency::Inconsistent,
+    };
     let mut recorded_cases = BTreeSet::new();
     let mut failed_cases = BTreeSet::new();
     for attempt in read.attempts.values() {
-        let address = attempt.record.case.to_string();
+        match &attempt.record.attempt {
+            AttemptNumber::Gleam { number } if *number == NonZeroUsize::MIN => {}
+            AttemptNumber::Gleam { .. }
+            | AttemptNumber::Unnumbered
+            | AttemptNumber::Nextest { .. }
+            | AttemptNumber::InvalidNextest { .. }
+            | AttemptNumber::Go { .. }
+            | AttemptNumber::Odin { .. } => {
+                consistency = AttemptConsistency::Inconsistent;
+            }
+        }
+        let case = attempt.record.case.clone();
         match native_attempt_result(&attempt.record.outcome) {
             NativeAttemptResult::Passed => {}
             NativeAttemptResult::Failed => {
-                failed_cases.insert(address.clone());
+                failed_cases.insert(case.clone());
             }
         }
-        recorded_cases.insert(address);
+        if !recorded_cases.insert(case) {
+            consistency = AttemptConsistency::Inconsistent;
+        }
     }
     InitialAttempts {
-        completeness: read.completeness,
+        consistency,
         recorded_cases,
         failed_cases,
     }
@@ -204,8 +238,7 @@ fn retry_projects(
     project_runs: Vec<ProjectRun<'_>>,
     retries: NonZeroU32,
     mut initial: InitialAttempts,
-    positions: &Utf8Path,
-    attempts_directory: &Utf8Path,
+    directories: &AttemptDirectories<'_>,
     evidence: &mut RetryEvidence,
 ) -> Result<RunnerExit, RunRefusal> {
     let mut project_outcomes = Vec::with_capacity(project_runs.len());
@@ -213,15 +246,15 @@ fn retry_projects(
         let selected_initial =
             all_selected_cases_recorded(project_run.project, &initial.recorded_cases);
         let mut recovery = ProjectRetryRecovery::NoFailedCases;
-        for (native_test, address) in &project_run.project.cases {
-            if !initial.failed_cases.remove(address) {
+        for candidate in project_run.project.evidence.selected_scenario_cases() {
+            let case = ScenarioCase::from(candidate.case);
+            if !initial.failed_cases.remove(&case) {
                 continue;
             }
             let retry_target = RetryCase {
                 project: project_run.project,
-                address,
-                positions,
-                attempts: attempts_directory,
+                case: &case,
+                directories,
             };
             match retry_case(
                 &retry_target,
@@ -243,7 +276,7 @@ fn retry_projects(
                     evidence.incomplete.insert(
                         (
                             project_run.project.directory.to_string(),
-                            native_test.clone(),
+                            candidate.native_test.to_owned(),
                         ),
                         gap,
                     );
@@ -257,27 +290,25 @@ fn retry_projects(
             selected_initial,
         });
     }
-    let coverage = match (initial.completeness, initial.failed_cases.is_empty()) {
-        (AttemptReadCompleteness::AllReadable, true) => InitialFailureCoverage::Complete,
-        (AttemptReadCompleteness::HasUnreadable, _)
-        | (AttemptReadCompleteness::AllReadable, false) => InitialFailureCoverage::Incomplete,
+    let coverage = match (initial.consistency, initial.failed_cases.is_empty()) {
+        (AttemptConsistency::Consistent, true) => InitialFailureCoverage::Complete,
+        (AttemptConsistency::Inconsistent, _) | (AttemptConsistency::Consistent, false) => {
+            InitialFailureCoverage::Incomplete
+        }
     };
-    Ok(project_outcomes
-        .into_iter()
-        .fold(RunnerExit::Code { code: 0 }, |exit, project| {
-            combine_exit(exit, effective_project_exit(project, coverage))
-        }))
+    Ok(combine_exits(
+        project_outcomes
+            .into_iter()
+            .map(|project| effective_project_exit(project, coverage)),
+    ))
 }
 
 fn all_selected_cases_recorded(
     project: &Project,
-    recorded_initial: &BTreeSet<String>,
+    recorded_initial: &BTreeSet<ScenarioCase<String>>,
 ) -> SelectedInitialAttempts {
     for candidate in project.evidence.selected_scenario_cases() {
-        let Some(address) = project.cases.get(candidate.native_test) else {
-            return SelectedInitialAttempts::Missing;
-        };
-        if !recorded_initial.contains(address) {
+        if !recorded_initial.contains(&ScenarioCase::from(candidate.case)) {
             return SelectedInitialAttempts::Missing;
         }
     }
@@ -308,28 +339,28 @@ fn effective_project_exit(project: RetriedProject, coverage: InitialFailureCover
     }
 }
 
-fn combine_initial_exits(project_runs: Vec<ProjectRun<'_>>) -> RunnerExit {
-    project_runs
-        .into_iter()
-        .fold(RunnerExit::Code { code: 0 }, |exit, project_run| {
-            combine_exit(exit, project_run.initial_exit)
-        })
-}
-
-fn combine_exit(current: RunnerExit, observed: RunnerExit) -> RunnerExit {
-    match (current, observed) {
-        (RunnerExit::Signal { status }, RunnerExit::Code { .. } | RunnerExit::Signal { .. })
-        | (RunnerExit::Code { .. }, RunnerExit::Signal { status }) => RunnerExit::Signal { status },
-        (RunnerExit::Code { code: 0 }, RunnerExit::Code { code })
-        | (RunnerExit::Code { code }, RunnerExit::Code { .. }) => RunnerExit::Code { code },
+fn combine_exits(exits: impl IntoIterator<Item = RunnerExit>) -> RunnerExit {
+    let mut combined = RunnerExit::Code { code: 0 };
+    for observed in exits {
+        combined = match (combined, observed) {
+            (
+                RunnerExit::Signal { status },
+                RunnerExit::Code { .. } | RunnerExit::Signal { .. },
+            )
+            | (RunnerExit::Code { .. }, RunnerExit::Signal { status }) => {
+                RunnerExit::Signal { status }
+            }
+            (RunnerExit::Code { code: 0 }, RunnerExit::Code { code })
+            | (RunnerExit::Code { code }, RunnerExit::Code { .. }) => RunnerExit::Code { code },
+        };
     }
+    combined
 }
 
 struct RetryCase<'run> {
     project: &'run Project,
-    address: &'run str,
-    positions: &'run Utf8Path,
-    attempts: &'run Utf8Path,
+    case: &'run ScenarioCase<String>,
+    directories: &'run AttemptDirectories<'run>,
 }
 
 fn retry_case(
@@ -338,15 +369,16 @@ fn retry_case(
     log: &mut OutputLog,
     captures: &mut BTreeMap<String, GleamAttemptOutput>,
 ) -> Result<CaseRetryOutcome, RunRefusal> {
+    let address = selection.case.to_string();
     let mut number = NonZeroUsize::MIN;
-    let mut completeness = AttemptReadCompleteness::AllReadable;
+    let mut consistency = AttemptConsistency::Consistent;
     for _ in 0..retries.get() {
         number = number.saturating_add(1);
         let incoming = tempfile::Builder::new()
             .prefix(".retry-")
-            .tempdir_in(selection.attempts)
+            .tempdir_in(selection.directories.attempts)
             .map_err(|source| GleamRunRefusal::Artifact {
-                path: selection.attempts.to_owned(),
+                path: selection.directories.attempts.to_owned(),
                 source,
             })?;
         let directory =
@@ -355,9 +387,11 @@ fn retry_case(
             })?;
         let invocation = run_project(
             selection.project,
-            selection.address,
-            directory,
-            selection.positions,
+            &address,
+            &AttemptDirectories {
+                attempts: directory,
+                positions: selection.directories.positions,
+            },
             number,
             log,
         )?;
@@ -365,13 +399,23 @@ fn retry_case(
         match receipts.completeness {
             AttemptReadCompleteness::AllReadable => {}
             AttemptReadCompleteness::HasUnreadable => {
-                completeness = AttemptReadCompleteness::HasUnreadable;
+                consistency = AttemptConsistency::Inconsistent;
             }
         }
-        publish_attempts(directory, selection.attempts)?;
+        publish_attempts(&PublishDirectories {
+            incoming: directory,
+            attempts: selection.directories.attempts,
+        })?;
         let mut matching = receipts.attempts.iter().filter(|(_, receipt)| {
-            receipt.record.case.to_string() == selection.address
-                && receipt.record.attempt == AttemptNumber::Gleam { number }
+            receipt.record.case == *selection.case
+                && match &receipt.record.attempt {
+                    AttemptNumber::Gleam { number: observed } => *observed == number,
+                    AttemptNumber::Unnumbered
+                    | AttemptNumber::Nextest { .. }
+                    | AttemptNumber::InvalidNextest { .. }
+                    | AttemptNumber::Go { .. }
+                    | AttemptNumber::Odin { .. } => false,
+                }
         });
         let result = match (matching.next(), matching.next()) {
             (Some((_, receipt)), None) => native_attempt_result(&receipt.record.outcome),
@@ -384,17 +428,19 @@ fn retry_case(
                 }));
             }
         };
+        if receipts.attempts.len() != 1 {
+            consistency = AttemptConsistency::Inconsistent;
+        }
         captures.extend(receipts.attempts.into_iter().map(attempt_capture));
         match result {
             NativeAttemptResult::Passed => {
-                return match (invocation.exit, completeness) {
-                    (RunnerExit::Code { code: 0 }, AttemptReadCompleteness::AllReadable) => {
+                return match (invocation.exit, consistency) {
+                    (RunnerExit::Code { code: 0 }, AttemptConsistency::Consistent) => {
                         Ok(CaseRetryOutcome::Recovered)
                     }
                     (
                         RunnerExit::Code { .. } | RunnerExit::Signal { .. },
-                        AttemptReadCompleteness::AllReadable
-                        | AttemptReadCompleteness::HasUnreadable,
+                        AttemptConsistency::Consistent | AttemptConsistency::Inconsistent,
                     ) => Ok(CaseRetryOutcome::NotRecovered),
                 };
             }
@@ -407,8 +453,7 @@ fn retry_case(
 fn run_project(
     project: &Project,
     selected: &str,
-    attempts: &Utf8Path,
-    positions: &Utf8Path,
+    directories: &AttemptDirectories<'_>,
     number: NonZeroUsize,
     log: &mut OutputLog,
 ) -> Result<Invocation, RunRefusal> {
@@ -417,8 +462,8 @@ fn run_project(
         .current_dir(&project.directory)
         .arg("test")
         .env("GIVEN_WHEN_THEN_CASE", selected)
-        .env("GIVEN_WHEN_THEN_RECORD_DIR", attempts)
-        .env("GIVEN_WHEN_THEN_POSITION_DIR", positions)
+        .env("GIVEN_WHEN_THEN_RECORD_DIR", directories.attempts)
+        .env("GIVEN_WHEN_THEN_POSITION_DIR", directories.positions)
         .env("GIVEN_WHEN_THEN_PROJECT", &project.directory)
         .env("GIVEN_WHEN_THEN_ATTEMPT", number.to_string());
     let mut output = command.output().map_err(|source| CommandRefusal::Spawn {
@@ -460,7 +505,23 @@ impl OutputLog {
 fn read_attempts(directory: &Utf8Path) -> Result<ReadAttempts, GleamRunRefusal> {
     let mut attempts = BTreeMap::new();
     let mut completeness = AttemptReadCompleteness::AllReadable;
-    for file in attempt_files(directory)? {
+    for entry in json_directory_entries(directory).map_err(|source| GleamRunRefusal::Artifact {
+        path: directory.to_owned(),
+        source,
+    })? {
+        let file = match entry {
+            JsonDirectoryEntry::File(file) => file.into_string(),
+            JsonDirectoryEntry::Unreadable(source) => {
+                return Err(GleamRunRefusal::Artifact {
+                    path: directory.to_owned(),
+                    source,
+                });
+            }
+            JsonDirectoryEntry::NonUtf8Name(_) => {
+                completeness = AttemptReadCompleteness::HasUnreadable;
+                continue;
+            }
+        };
         // The shared join keeps the error for a record it cannot read.
         let Ok(input) = File::open(directory.join(&file)) else {
             completeness = AttemptReadCompleteness::HasUnreadable;
@@ -478,28 +539,34 @@ fn read_attempts(directory: &Utf8Path) -> Result<ReadAttempts, GleamRunRefusal> 
     })
 }
 
-fn publish_attempts(incoming: &Utf8Path, attempts: &Utf8Path) -> Result<(), GleamRunRefusal> {
-    for file in attempt_files(incoming)? {
-        let path = attempts.join(&file);
-        fs::hard_link(incoming.join(file), &path)
-            .map_err(|source| GleamRunRefusal::Artifact { path, source })?;
-    }
-    Ok(())
-}
-
-fn attempt_files(directory: &Utf8Path) -> Result<Vec<String>, GleamRunRefusal> {
-    let refusal = |source| GleamRunRefusal::Artifact {
-        path: directory.to_owned(),
-        source,
-    };
-    let mut files = Vec::new();
-    for entry in fs::read_dir(directory).map_err(refusal)? {
-        let entry = entry.map_err(refusal)?;
-        if let Ok(name) = entry.file_name().into_string()
-            && Utf8Path::new(&name).extension() == Some("json")
-        {
-            files.push(name);
+fn publish_attempts(directories: &PublishDirectories<'_>) -> Result<(), GleamRunRefusal> {
+    for entry in json_directory_entries(directories.incoming).map_err(|source| {
+        GleamRunRefusal::Artifact {
+            path: directories.incoming.to_owned(),
+            source,
+        }
+    })? {
+        match entry {
+            JsonDirectoryEntry::File(file) => {
+                let path = directories.attempts.join(&file);
+                fs::hard_link(directories.incoming.join(file), &path)
+                    .map_err(|source| GleamRunRefusal::Artifact { path, source })?;
+            }
+            JsonDirectoryEntry::NonUtf8Name(name) => {
+                let destination = directories.attempts.as_std_path().join(&name);
+                fs::hard_link(directories.incoming.as_std_path().join(&name), &destination)
+                    .map_err(|source| GleamRunRefusal::Artifact {
+                        path: directories.attempts.to_owned(),
+                        source,
+                    })?;
+            }
+            JsonDirectoryEntry::Unreadable(source) => {
+                return Err(GleamRunRefusal::Artifact {
+                    path: directories.incoming.to_owned(),
+                    source,
+                });
+            }
         }
     }
-    Ok(files)
+    Ok(())
 }
