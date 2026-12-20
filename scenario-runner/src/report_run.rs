@@ -10,12 +10,12 @@ use jiff::Timestamp;
 use crate::build_run_input::{BuildRunInputRequest, build_run_input};
 use crate::catalog_tests::record_catalogs;
 use crate::report_tool::{ReportTool, read_project_settings, render_run};
-use crate::run_directory::RunDirectory;
+use crate::run_directory::create_run_directory;
 use crate::run_input_wire::{RunDetail, RunInput, RunProvenance, RunTiming};
 use crate::run_provenance::run_with_provenance;
 use crate::run_refusal::RunRefusal;
 use crate::runner_invocation::{CargoTool, RunnerDiscovery, RunnerInvocation};
-use crate::rust_metadata::{RustRunMetadata, RustRunnerKind};
+use crate::rust_metadata::RustRunMetadata;
 use crate::step_conversion::duration_milliseconds;
 use crate::workspace_manifest::record_manifest;
 
@@ -45,7 +45,7 @@ pub(crate) fn run_and_report(
             .map_err(|source| RunRefusal::CreateDirectory { directory, source })?,
         None => metadata.target_directory.join("given-when-then"),
     };
-    let run = RunDirectory::create(&report_directory, started_at)?;
+    let run = create_run_directory(&report_directory, started_at)?;
 
     invocation.prepare(&run)?;
     let commands = invocation.commands(&run)?;
@@ -63,7 +63,7 @@ pub(crate) fn run_and_report(
     let catalog_elapsed = catalog_started.elapsed();
     let collected_catalogs: usize = binaries
         .iter()
-        .map(|binary| binary.evidence.catalog_count())
+        .map(|binary| binary.evidence.catalogs.len())
         .sum();
     eprintln!("Collected {collected_catalogs} catalogs in {catalog_elapsed:.3?}");
 
@@ -81,9 +81,8 @@ pub(crate) fn run_and_report(
         .into_iter()
         .map(|binary| (binary.evidence, binary.digest))
         .unzip();
-    let runner_kind = RustRunnerKind::from(invocation.cargo_runner());
     let runner_metadata = RustRunMetadata {
-        runner_kind,
+        runner_kind: invocation.cargo_runner(),
         manifest,
         cargo_targets: observed.cargo_targets,
     };
@@ -112,7 +111,6 @@ pub(crate) fn run_and_report(
         started_at,
         finished_at: Timestamp::now(),
         workspace: metadata.workspace_root,
-        runner_kind,
         runner_arguments: observed.arguments,
         runner_metadata,
         settings,

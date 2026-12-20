@@ -5,7 +5,7 @@ use clap::{Arg, ArgAction, ArgMatches, Command};
 
 use crate::libtest_arguments::{LibtestSelection, parse_libtest_arguments};
 use crate::run_refusal::RunRefusal;
-use crate::runner_invocation::CargoRunner;
+use crate::rust_metadata::CargoRunner;
 use crate::workspace_manifest::ReplayPaths;
 
 const TEST_NAME: &str = "TESTNAME";

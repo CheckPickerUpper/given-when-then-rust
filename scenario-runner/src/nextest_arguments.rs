@@ -7,7 +7,8 @@ use crate::cargo_test_arguments::{
 use crate::libtest_arguments::libtest_arguments_without_test_names;
 use crate::run_directory::RunDirectory;
 use crate::run_refusal::RunRefusal;
-use crate::runner_invocation::{CargoRunner, cargo_arguments, test_binary_arguments};
+use crate::runner_invocation::{cargo_arguments, test_binary_arguments};
+use crate::rust_metadata::CargoRunner;
 use crate::test_selection::NativeTest;
 use crate::workspace_manifest::ReplayPaths;
 

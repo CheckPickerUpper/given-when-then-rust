@@ -1,5 +1,3 @@
-mod native_step_trace;
-
 use std::any::Any;
 use std::cell::{Cell, RefCell};
 use std::ffi::OsString;
@@ -18,14 +16,13 @@ use crate::expectation::{ExpectationFailure, RefusedExpectation, UnexpectedPassA
 use crate::json_file::{JsonFileFailure, publish_json_file};
 use crate::panic_call_site_resolution::resolve_step_call_site;
 use crate::panic_location::{
-    AssertionLocation, PanicLocation, SourcePosition, StepCallSite, enter_scenario_body,
+    AssertionLocation, PanicLocation, SourcePosition, enter_scenario_body,
     install_panic_location_hook, set_active_step,
 };
 
 pub use given_when_then_names::steps::{
     PhaseOccurrence, RecordedStep, RecordedStepPosition, StepAddress, StepPhase, StepPosition,
 };
-pub use native_step_trace::{InterruptedStepFrame, InterruptedStepTrace, NativeStepTrace};
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
@@ -249,166 +246,21 @@ impl<Position: Display> Display for UnexpectedPassFailure<Position> {
     }
 }
 
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum ScenarioProgress {
-    BeforeStep { step: StepAddress },
-    InStep { step: StepAddress },
-    SkippedStep { step: StepAddress },
-    AllStepsPassed,
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub enum NativeAssertion<Position> {
-    Mismatch {
-        comparison: ExpectationFailure,
-        position: Position,
-        #[serde(default = "StepCallSite::not_recorded")]
-        call_site: StepCallSite<Position>,
-    },
-    Refused {
-        comparison: ExpectationFailure,
-        reason: String,
-        position: Position,
-        #[serde(default = "StepCallSite::not_recorded")]
-        call_site: StepCallSite<Position>,
-    },
-    Marked {
-        step: RecordedStep,
-        result: NativeMark,
-        comparison: ExpectationFailure,
-        position: Position,
-        #[serde(default = "StepCallSite::not_recorded")]
-        call_site: StepCallSite<Position>,
-    },
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(rename_all = "snake_case")]
-pub enum NativeMark {
-    ExpectedMismatch,
-    UnexpectedPass,
-}
-
-impl<Position> NativeAssertion<Position> {
-    pub fn map_position<Next>(
-        self,
-        mut map: impl FnMut(Position) -> Next,
-    ) -> NativeAssertion<Next> {
-        match self {
-            Self::Mismatch {
-                comparison,
-                position,
-                call_site,
-            } => NativeAssertion::Mismatch {
-                comparison,
-                position: map(position),
-                call_site: call_site.map_position(&mut map),
-            },
-            Self::Refused {
-                comparison,
-                reason,
-                position,
-                call_site,
-            } => NativeAssertion::Refused {
-                comparison,
-                reason,
-                position: map(position),
-                call_site: call_site.map_position(&mut map),
-            },
-            Self::Marked {
-                step,
-                result,
-                comparison,
-                position,
-                call_site,
-            } => NativeAssertion::Marked {
-                step,
-                result,
-                comparison,
-                position: map(position),
-                call_site: call_site.map_position(&mut map),
-            },
-        }
-    }
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(
-    tag = "kind",
-    rename_all = "snake_case",
-    bound(deserialize = "Position: Deserialize<'de>")
-)]
-pub enum NativeFailure<Position> {
-    StepFailed {
-        step: StepAddress,
-        declaration: Position,
-        #[serde(default, skip_serializing_if = "NativeStepTrace::is_not_recorded")]
-        trace: NativeStepTrace<Position>,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        assertions: Vec<NativeAssertion<Position>>,
-    },
-    UnknownStep {
-        progress: ScenarioProgress,
-        #[serde(default, skip_serializing_if = "Vec::is_empty")]
-        assertions: Vec<NativeAssertion<Position>>,
-    },
-}
-
-impl<Position> NativeFailure<Position> {
-    fn map_position<Next>(self, mut map: impl FnMut(Position) -> Next) -> NativeFailure<Next> {
-        match self {
-            Self::StepFailed {
-                step,
-                declaration,
-                trace,
-                assertions,
-            } => NativeFailure::StepFailed {
-                step,
-                declaration: map(declaration),
-                trace: trace.map_position(&mut map),
-                assertions: assertions
-                    .into_iter()
-                    .map(|assertion| assertion.map_position(&mut map))
-                    .collect(),
-            },
-            Self::UnknownStep {
-                progress,
-                assertions,
-            } => NativeFailure::UnknownStep {
-                progress,
-                assertions: assertions
-                    .into_iter()
-                    .map(|assertion| assertion.map_position(&mut map))
-                    .collect(),
-            },
-        }
-    }
-}
-
 #[derive(
     Clone, Debug, Deserialize, Eq, PartialEq, Serialize, strum::Display, strum::IntoStaticStr,
 )]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AttemptOutcome<Position = SourcePosition> {
     Passed,
-    Skipped {
-        reason: String,
-    },
     NotYetProven(Box<ExpectedFailure<Position>>),
     UnexpectedPass(Box<UnexpectedPass<Position>>),
     Panicked(Box<Panic<Position>>),
-    Failed {
-        failure: Box<NativeFailure<Position>>,
-    },
 }
 
 impl<Position> AttemptOutcome<Position> {
     pub fn map_position<Next>(self, map: impl FnMut(Position) -> Next) -> AttemptOutcome<Next> {
         match self {
             Self::Passed => AttemptOutcome::Passed,
-            Self::Skipped { reason } => AttemptOutcome::Skipped { reason },
             Self::NotYetProven(expected_failure) => {
                 AttemptOutcome::NotYetProven(Box::new(expected_failure.map_position(map)))
             }
@@ -416,9 +268,6 @@ impl<Position> AttemptOutcome<Position> {
                 AttemptOutcome::UnexpectedPass(Box::new(unexpected_pass.map_position(map)))
             }
             Self::Panicked(panic) => AttemptOutcome::Panicked(Box::new(panic.map_position(map))),
-            Self::Failed { failure } => AttemptOutcome::Failed {
-                failure: Box::new(failure.map_position(map)),
-            },
         }
     }
 }
@@ -809,10 +658,7 @@ mod tests {
                 );
                 match record.outcome {
                     AttemptOutcome::Passed => "passed",
-                    AttemptOutcome::Skipped { .. }
-                    | AttemptOutcome::NotYetProven(_)
-                    | AttemptOutcome::UnexpectedPass(_)
-                    | AttemptOutcome::Failed { .. } => {
+                    AttemptOutcome::NotYetProven(_) | AttemptOutcome::UnexpectedPass(_) => {
                         panic!("Neither attempt uses `.failing()`")
                     }
                     AttemptOutcome::Panicked(panic) => {
@@ -830,10 +676,9 @@ mod tests {
                                 }
                                 StepCallSite::InStep
                                 | StepCallSite::Called(_)
-                                | StepCallSite::NotFound(
-                                    CallSiteNotFound::NotRecordedByRunner
-                                    | CallSiteNotFound::NoMatchingFrame { .. },
-                                ) => panic!("The panic preceded the first step"),
+                                | StepCallSite::NotFound(CallSiteNotFound::NoMatchingFrame {
+                                    ..
+                                }) => panic!("The panic preceded the first step"),
                             },
                             PanicLocation::Missing(reason) => {
                                 panic!("The scenario panic is observed: {reason:?}")
@@ -1018,10 +863,8 @@ mod tests {
         assert!(unwound.is_err(), "The panic reaches the test harness");
         match read_attempt(run.path()).outcome {
             AttemptOutcome::Passed
-            | AttemptOutcome::Skipped { .. }
             | AttemptOutcome::NotYetProven(_)
-            | AttemptOutcome::UnexpectedPass(_)
-            | AttemptOutcome::Failed { .. } => panic!("The differing discounts fail"),
+            | AttemptOutcome::UnexpectedPass(_) => panic!("The differing discounts fail"),
             AttemptOutcome::Panicked(panic) => assert_eq!(
                 panic.message,
                 PanicMessage::Expectation(ExpectationFailure {
@@ -1092,9 +935,7 @@ mod tests {
             }
             StepCallSite::InStep
             | StepCallSite::Called(_)
-            | StepCallSite::NotFound(
-                CallSiteNotFound::NotRecordedByRunner | CallSiteNotFound::StepNotEntered { .. },
-            ) => {
+            | StepCallSite::NotFound(CallSiteNotFound::StepNotEntered { .. }) => {
                 panic!("The dbghelp backend does not report source columns")
             }
         }
@@ -1136,10 +977,8 @@ mod tests {
         assert!(unwound.is_err(), "The panic reaches the test harness");
         match read_attempt(run.path()).outcome {
             AttemptOutcome::Passed
-            | AttemptOutcome::Skipped { .. }
             | AttemptOutcome::NotYetProven(_)
-            | AttemptOutcome::UnexpectedPass(_)
-            | AttemptOutcome::Failed { .. } => panic!("The helper panics"),
+            | AttemptOutcome::UnexpectedPass(_) => panic!("The helper panics"),
             AttemptOutcome::Panicked(panic) => match panic.location {
                 PanicLocation::At {
                     position,

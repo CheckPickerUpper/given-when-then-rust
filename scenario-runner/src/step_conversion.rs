@@ -5,13 +5,11 @@ use given_when_then::scenario_catalog::{
     AdditionalStep, AdditionalStepLabel, PhaseSteps, ScenarioSteps,
 };
 use given_when_then::scenario_run::{
-    PhaseOccurrence, RecordedStep, RecordedStepPosition, ScenarioProgress, StepAddress, StepPhase,
-    StepPosition,
+    PhaseOccurrence, RecordedStep, RecordedStepPosition, StepAddress, StepPhase, StepPosition,
 };
 
 use crate::run_input_wire::{
-    WireAdditionalStep, WirePhaseSteps, WireScenarioProgress, WireScenarioSteps,
-    WireSourcePosition, WireStepRef,
+    WireAdditionalStep, WirePhaseSteps, WireScenarioSteps, WireSourcePosition, WireStepRef,
 };
 
 pub(crate) fn duration_milliseconds(duration: Duration) -> u64 {
@@ -56,23 +54,6 @@ pub(crate) fn convert_scenario_steps(steps: &ScenarioSteps) -> WireScenarioSteps
         then: WirePhaseSteps {
             primary: steps.then.primary.clone(),
             additional: then_additional,
-        },
-    }
-}
-
-pub(crate) fn empty_wire_steps() -> WireScenarioSteps {
-    WireScenarioSteps {
-        given: WirePhaseSteps {
-            primary: String::new(),
-            additional: Vec::new(),
-        },
-        when: WirePhaseSteps {
-            primary: String::new(),
-            additional: Vec::new(),
-        },
-        then: WirePhaseSteps {
-            primary: String::new(),
-            additional: Vec::new(),
         },
     }
 }
@@ -132,29 +113,6 @@ pub(crate) fn convert_recorded_step(recorded: RecordedStep, steps: &ScenarioStep
     }
 }
 
-pub(crate) fn convert_step_address(address: StepAddress, steps: &ScenarioSteps) -> WireStepRef {
-    if let Ok(declared) = steps.resolve_step(address) {
-        return convert_recorded_step(declared.recorded, steps);
-    }
-    if address.occurrence == PhaseOccurrence::FIRST {
-        return match address.position {
-            StepPosition::Primary => WireStepRef::Primary {
-                phase: address.phase,
-            },
-            StepPosition::Additional { ordinal } => WireStepRef::Additional {
-                phase: address.phase,
-                ordinal: ordinal.get(),
-                label: AdditionalStepLabel::And,
-            },
-        };
-    }
-    WireStepRef::Additional {
-        phase: StepPhase::Then,
-        ordinal: later_step_ordinal(steps, address),
-        label: AdditionalStepLabel::And,
-    }
-}
-
 fn later_step_ordinal(steps: &ScenarioSteps, address: StepAddress) -> usize {
     let mut offset = steps.then.additional.len();
     let target_later = address.occurrence.get().get().saturating_sub(2);
@@ -178,19 +136,4 @@ fn later_step_ordinal(steps: &ScenarioSteps, address: StepAddress) -> usize {
         }
     }
     offset + 1
-}
-
-pub(crate) fn convert_scenario_progress(
-    progress: ScenarioProgress,
-    steps: &ScenarioSteps,
-) -> WireScenarioProgress {
-    match progress {
-        ScenarioProgress::BeforeStep { .. } => WireScenarioProgress::BeforeStep,
-        ScenarioProgress::InStep { step } | ScenarioProgress::SkippedStep { step } => {
-            WireScenarioProgress::InStep {
-                step: convert_step_address(step, steps),
-            }
-        }
-        ScenarioProgress::AllStepsPassed => WireScenarioProgress::AllStepsPassed,
-    }
 }

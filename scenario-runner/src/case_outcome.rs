@@ -14,12 +14,12 @@ use crate::junit_output::{
 use crate::run_input_wire::{CaseInputOutcome, FlakyRejection, RerunCommandPart, RerunCommandSpec};
 use crate::test_selection::Exclusion;
 
-pub(crate) enum ExclusionKind {
+enum ExclusionKind {
     Ignored,
     Other(&'static str),
 }
 
-pub(crate) fn classify_exclusion(exclusion: Exclusion) -> ExclusionKind {
+fn classify_exclusion(exclusion: Exclusion) -> ExclusionKind {
     match exclusion {
         Exclusion::Ignored => ExclusionKind::Ignored,
         Exclusion::NameFilter
@@ -39,7 +39,6 @@ pub(crate) fn excluded_outcome(
     run: &ScenarioRun,
     attempts: Vec<SavedAttempt>,
     steps: &ScenarioSteps,
-    runner_name: &str,
 ) -> CaseInputOutcome {
     let summary_text: &'static str = exclusion.into();
     if !attempts.is_empty() {
@@ -50,7 +49,7 @@ pub(crate) fn excluded_outcome(
             ),
             earlier_attempts: attempts
                 .into_iter()
-                .map(|attempt| convert_unverified_attempt(attempt, steps, runner_name))
+                .map(|attempt| convert_unverified_attempt(attempt, steps))
                 .collect(),
             output: None,
             log_path: None,
@@ -72,24 +71,20 @@ pub(crate) fn excluded_outcome(
         summary,
         detail,
         authored_skip: false,
-        progress: None,
     }
 }
 
 pub(crate) fn selected_outcome(
     attempts: Vec<SavedAttempt>,
     read_issues: &[AttemptReadIssue],
-    evidence: CaseTestEvidence,
+    evidence: CaseTestEvidence<'_>,
     steps: &ScenarioSteps,
-    runner_name: &str,
 ) -> CaseInputOutcome {
     match (evidence, order_case_attempts(attempts, read_issues)) {
         (CaseTestEvidence::Ordinary { capture }, Ok(sequence)) => {
             let assigned = assign_case_outputs(sequence, capture);
             let wire_attempts = into_attempts_in_order(assigned)
-                .map(|recorded| {
-                    convert_case_attempt(recorded.saved, recorded.output, steps, runner_name)
-                })
+                .map(|recorded| convert_case_attempt(recorded.saved, recorded.output, steps))
                 .collect();
             CaseInputOutcome::Ran {
                 attempts: wire_attempts,
@@ -101,7 +96,7 @@ pub(crate) fn selected_outcome(
             earlier_attempts: unverified
                 .attempts
                 .into_iter()
-                .map(|attempt| convert_unverified_attempt(attempt, steps, runner_name))
+                .map(|attempt| convert_unverified_attempt(attempt, steps))
                 .collect(),
             output: Some(incomplete_capture_output(capture)),
             log_path: None,
@@ -114,16 +109,14 @@ pub(crate) fn selected_outcome(
             },
             Ok(sequence),
         ) => {
-            let assigned = assign_junit_outputs(&junit, sequence, outputs);
+            let assigned = assign_junit_outputs(junit, sequence, outputs);
             let wire_attempts = into_attempts_in_order(assigned)
-                .map(|recorded| {
-                    convert_case_attempt(recorded.saved, recorded.output, steps, runner_name)
-                })
+                .map(|recorded| convert_case_attempt(recorded.saved, recorded.output, steps))
                 .collect();
             CaseInputOutcome::Ran {
                 attempts: wire_attempts,
                 flaky_rejection: Some(FlakyRejection {
-                    message: flaky_rejection_message(&junit, message),
+                    message: flaky_rejection_message(junit, message),
                 }),
             }
         }
@@ -137,13 +130,13 @@ pub(crate) fn selected_outcome(
         ) => CaseInputOutcome::Incomplete {
             summary: format!(
                 "{} Also: {}",
-                flaky_rejection_message(&junit, message),
+                flaky_rejection_message(junit, message),
                 unverified_reason_summary(&unverified.reason)
             ),
             earlier_attempts: unverified
                 .attempts
                 .into_iter()
-                .map(|attempt| convert_unverified_attempt(attempt, steps, runner_name))
+                .map(|attempt| convert_unverified_attempt(attempt, steps))
                 .collect(),
             output: Some(latest_junit_output(outputs)),
             log_path: None,

@@ -13,31 +13,29 @@ pub(crate) struct RunDirectory {
     pub(crate) run_input: Utf8PathBuf,
 }
 
-impl RunDirectory {
-    pub(crate) fn create(
-        report_directory: &Utf8Path,
-        started_at: Timestamp,
-    ) -> Result<Self, RunRefusal> {
-        let root = temporary_report_directory(report_directory, "run", started_at)?.keep();
-        let root = Utf8PathBuf::from_path_buf(root)
-            .map_err(|path| RunRefusal::RunDirectoryName { path })?;
-        let Some(id) = root.file_name().map(str::to_owned) else {
-            return Err(RunRefusal::RunDirectoryName { path: root.into() });
-        };
-        let attempts = root.join("attempts");
-        let catalogs = root.join("catalogs");
-        create_directory_all(&attempts)?;
-        create_directory_all(&catalogs)?;
-        Ok(Self {
-            id,
-            junit: root.join("junit.xml"),
-            nextest_tool_config: root.join("nextest-tool-config.toml"),
-            run_input: root.join("run-input.json"),
-            root,
-            attempts,
-            catalogs,
-        })
-    }
+pub(crate) fn create_run_directory(
+    report_directory: &Utf8Path,
+    started_at: Timestamp,
+) -> Result<RunDirectory, RunRefusal> {
+    let root = temporary_report_directory(report_directory, "run", started_at)?.keep();
+    let root =
+        Utf8PathBuf::from_path_buf(root).map_err(|path| RunRefusal::RunDirectoryName { path })?;
+    let Some(id) = root.file_name().map(str::to_owned) else {
+        return Err(RunRefusal::RunDirectoryName { path: root.into() });
+    };
+    let attempts = root.join("attempts");
+    let catalogs = root.join("catalogs");
+    create_directory_all(&attempts)?;
+    create_directory_all(&catalogs)?;
+    Ok(RunDirectory {
+        id,
+        junit: root.join("junit.xml"),
+        nextest_tool_config: root.join("nextest-tool-config.toml"),
+        run_input: root.join("run-input.json"),
+        root,
+        attempts,
+        catalogs,
+    })
 }
 
 fn temporary_report_directory(

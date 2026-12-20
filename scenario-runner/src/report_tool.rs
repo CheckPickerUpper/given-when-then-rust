@@ -132,14 +132,12 @@ pub(crate) fn compare_reports(
 ) -> Result<ExitCode, ReportToolRefusal> {
     let mut command = tool.command();
     command.args([
-        "compare",
-        "--previous",
-        request.previous.as_str(),
-        "--current",
-        request.current.as_str(),
+        "compare".to_owned(),
+        format!("--previous={}", request.previous),
+        format!("--current={}", request.current),
     ]);
     if let Some(directory) = &request.report_dir {
-        command.args(["--report-dir", directory.as_str()]);
+        command.arg(format!("--report-dir={directory}"));
     }
     run_passthrough(tool, &mut command)
 }

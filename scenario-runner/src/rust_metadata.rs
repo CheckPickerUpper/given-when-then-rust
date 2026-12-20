@@ -3,36 +3,37 @@ use nextest_metadata::RustBinaryId;
 use serde::{Deserialize, Serialize};
 
 use crate::run_input_wire::{ObservedIoError, RunnerExit};
-use crate::runner_invocation::CargoRunner;
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
-pub(crate) enum RustRunnerKind {
+pub(crate) enum CargoRunner {
     Test,
     Nextest,
 }
 
-impl From<CargoRunner> for RustRunnerKind {
-    fn from(runner: CargoRunner) -> Self {
-        match runner {
-            CargoRunner::Test => Self::Test,
-            CargoRunner::Nextest => Self::Nextest,
-        }
-    }
+#[derive(Clone, Copy, Debug)]
+pub(crate) struct CargoRunnerSpec {
+    pub(crate) name: &'static str,
+    pub(crate) subcommand: &'static [&'static str],
 }
 
-impl From<RustRunnerKind> for CargoRunner {
-    fn from(kind: RustRunnerKind) -> Self {
-        match kind {
-            RustRunnerKind::Test => Self::Test,
-            RustRunnerKind::Nextest => Self::Nextest,
-        }
+#[must_use]
+pub(crate) const fn cargo_runner_spec(runner: CargoRunner) -> CargoRunnerSpec {
+    match runner {
+        CargoRunner::Test => CargoRunnerSpec {
+            name: "cargo test",
+            subcommand: &["test"],
+        },
+        CargoRunner::Nextest => CargoRunnerSpec {
+            name: "cargo nextest",
+            subcommand: &["nextest", "run"],
+        },
     }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct RustRunMetadata {
-    pub(crate) runner_kind: RustRunnerKind,
+    pub(crate) runner_kind: CargoRunner,
     #[serde(
         default = "not_recorded_manifest",
         skip_serializing_if = "is_not_recorded_manifest"

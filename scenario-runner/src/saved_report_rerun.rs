@@ -10,7 +10,7 @@ use serde::{Deserialize, Deserializer};
 use serde_json::Value;
 use thiserror::Error;
 
-use crate::rust_metadata::{RustRunMetadata, RustRunnerKind, saved_rerun_arguments};
+use crate::rust_metadata::{CargoRunner, ManifestReplay, RustRunMetadata, saved_rerun_arguments};
 
 const REPORT_SCHEMA_VERSION: u32 = 1;
 
@@ -39,9 +39,9 @@ impl fmt::Display for SavedCaseLocation {
 }
 
 pub(crate) struct ResolvedSavedRerun {
-    pub(crate) runner_kind: RustRunnerKind,
+    pub(crate) runner_kind: CargoRunner,
     pub(crate) saved_arguments: Vec<String>,
-    pub(crate) metadata: RustRunMetadata,
+    pub(crate) manifest: ManifestReplay,
     pub(crate) target: RerunTarget,
 }
 
@@ -319,7 +319,7 @@ pub(crate) fn load_saved_rerun(
     Ok(ResolvedSavedRerun {
         runner_kind: metadata.runner_kind,
         saved_arguments: arguments,
-        metadata,
+        manifest: metadata.manifest,
         target,
     })
 }

@@ -1,26 +1,22 @@
 use std::collections::BTreeSet;
 use std::fmt::{self, Display};
 
-use given_when_then::scenario_catalog::{
-    FeatureSection, ScenarioBody, ScenarioCases, SkippedCases,
-};
+use given_when_then::scenario_catalog::{FeatureSection, ScenarioBody, ScenarioCases};
 use given_when_then_names::{BehaviorId, BehaviorIdRefusal, Tag, TagRefusal};
 use nextest_metadata::RustBinaryId;
-use serde::{Deserialize, Serialize};
 use thiserror::Error;
 
 use crate::catalog_tests::BinaryEvidence;
 use crate::run_input_wire::AppliedFilters;
 use crate::test_selection::NativeTest;
 
-#[derive(Clone, Debug, Deserialize, Serialize)]
+#[derive(Clone, Debug)]
 pub(crate) struct ScenarioFilters {
     first: ScenarioCriterion,
     remaining: Vec<ScenarioCriterion>,
 }
 
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", content = "value", rename_all = "snake_case")]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub(crate) enum ScenarioCriterion {
     Tag(Tag),
     Behavior(BehaviorId),
@@ -39,37 +35,38 @@ struct ScenarioTarget<'scenario> {
     tags: &'scenario [Tag],
 }
 
-impl ScenarioCriterion {
-    #[must_use]
-    pub(crate) fn flag(&self) -> &'static str {
-        match self {
-            Self::Tag(_) => "--tag",
-            Self::Behavior(_) => "--behavior",
-            Self::Feature(_) => "--feature",
-        }
+fn criterion_flag(criterion: &ScenarioCriterion) -> &'static str {
+    match criterion {
+        ScenarioCriterion::Tag(_) => "--tag",
+        ScenarioCriterion::Behavior(_) => "--behavior",
+        ScenarioCriterion::Feature(_) => "--feature",
     }
+}
 
-    #[must_use]
-    pub(crate) fn value(&self) -> &str {
-        match self {
-            Self::Tag(tag) => tag.as_str(),
-            Self::Behavior(id) => id.as_str(),
-            Self::Feature(value) => value,
-        }
+fn criterion_value(criterion: &ScenarioCriterion) -> &str {
+    match criterion {
+        ScenarioCriterion::Tag(tag) => tag.as_str(),
+        ScenarioCriterion::Behavior(id) => id.as_str(),
+        ScenarioCriterion::Feature(value) => value,
     }
+}
 
-    fn matches(&self, target: &ScenarioTarget<'_>) -> bool {
-        match self {
-            Self::Tag(tag) => target.tags.contains(tag),
-            Self::Behavior(id) => target.behavior == id.as_str(),
-            Self::Feature(name) => target.feature == name,
-        }
+fn criterion_matches(criterion: &ScenarioCriterion, target: &ScenarioTarget<'_>) -> bool {
+    match criterion {
+        ScenarioCriterion::Tag(tag) => target.tags.contains(tag),
+        ScenarioCriterion::Behavior(id) => target.behavior == id.as_str(),
+        ScenarioCriterion::Feature(name) => target.feature == name,
     }
 }
 
 impl Display for ScenarioCriterion {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(formatter, "{} {:?}", self.flag(), self.value())
+        write!(
+            formatter,
+            "{} {:?}",
+            criterion_flag(self),
+            criterion_value(self)
+        )
     }
 }
 
@@ -96,24 +93,24 @@ impl ScenarioFilters {
     pub(crate) fn criteria(&self) -> impl Iterator<Item = &ScenarioCriterion> {
         std::iter::once(&self.first).chain(&self.remaining)
     }
+}
 
-    #[must_use]
-    pub(crate) fn to_applied_filters(&self) -> AppliedFilters {
-        let mut tags = Vec::new();
-        let mut behaviors = Vec::new();
-        let mut features = Vec::new();
-        for criterion in self.criteria() {
-            match criterion {
-                ScenarioCriterion::Tag(tag) => tags.push(tag.as_str().to_owned()),
-                ScenarioCriterion::Behavior(id) => behaviors.push(id.as_str().to_owned()),
-                ScenarioCriterion::Feature(name) => features.push(name.clone()),
-            }
+#[must_use]
+pub(crate) fn applied_filters(filters: &ScenarioFilters) -> AppliedFilters {
+    let mut tags = Vec::new();
+    let mut behaviors = Vec::new();
+    let mut features = Vec::new();
+    for criterion in filters.criteria() {
+        match criterion {
+            ScenarioCriterion::Tag(tag) => tags.push(tag.as_str().to_owned()),
+            ScenarioCriterion::Behavior(id) => behaviors.push(id.as_str().to_owned()),
+            ScenarioCriterion::Feature(name) => features.push(name.clone()),
         }
-        AppliedFilters {
-            tags,
-            behaviors,
-            features,
-        }
+    }
+    AppliedFilters {
+        tags,
+        behaviors,
+        features,
     }
 }
 
@@ -212,7 +209,7 @@ pub(crate) fn select_scenario_tests<'binary>(
                         tags: &scenario.tags,
                     };
                     for (criterion, found) in &mut criteria {
-                        let matched = criterion.matches(&target);
+                        let matched = criterion_matches(criterion, &target);
                         *found |= matched;
                         matches_all &= matched;
                     }
@@ -258,27 +255,18 @@ pub(crate) fn select_scenario_tests<'binary>(
 }
 
 fn scenario_native_tests(body: &ScenarioBody) -> impl Iterator<Item = &str> {
-    let (single, rows, skipped_rows): (_, &[_], &[_]) = match body {
+    let (single, rows): (_, &[_]) = match body {
         ScenarioBody::Written {
             cases: ScenarioCases::Single { native_test },
             ..
-        }
-        | ScenarioBody::Skipped {
-            cases: SkippedCases::Single { native_test },
-            ..
-        } => (Some(native_test.as_str()), &[], &[]),
+        } => (Some(native_test.as_str()), &[]),
         ScenarioBody::Written {
             cases: ScenarioCases::Examples { rows },
             ..
-        } => (None, rows.as_slice(), &[]),
-        ScenarioBody::Skipped {
-            cases: SkippedCases::Examples { rows },
-            ..
-        } => (None, &[], rows.as_slice()),
-        ScenarioBody::ToDo => (None, &[], &[]),
+        } => (None, rows.as_slice()),
+        ScenarioBody::ToDo => (None, &[]),
     };
     single
         .into_iter()
         .chain(rows.iter().map(|row| row.native_test.as_str()))
-        .chain(skipped_rows.iter().map(|row| row.native_test.as_str()))
 }

@@ -1,5 +1,3 @@
-//! Where in the source a scenario panicked or recorded an assertion and which step called it.
-
 use std::backtrace::{Backtrace, BacktraceStatus};
 use std::cell::RefCell;
 use std::fmt::{self, Display};
@@ -19,7 +17,6 @@ pub use crate::panic_call_site_resolution::{
     CallSiteNotFound, CapturedFrame, CapturedSymbol, FrameFact, FrameFile, StepCallSite,
 };
 
-/// A place in a source file: the path the compiler was given, and the 1-based line and column.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct SourcePosition {
     pub file: Utf8PathBuf,
@@ -43,7 +40,6 @@ impl From<&Location<'_>> for SourcePosition {
     }
 }
 
-/// Where an assertion ran in source and which step line called it.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct AssertionLocation<Position = SourcePosition> {
     pub position: Position,
@@ -51,7 +47,6 @@ pub struct AssertionLocation<Position = SourcePosition> {
 }
 
 impl<Position> AssertionLocation<Position> {
-    /// The same location with each saved position replaced by what `map` makes of it.
     pub fn map_position<Next>(
         self,
         mut map: impl FnMut(Position) -> Next,
@@ -63,10 +58,6 @@ impl<Position> AssertionLocation<Position> {
     }
 }
 
-/// Where a panic happened, or why the attempt does not know.
-///
-/// `Position` is the place in the source; a reader may carry more with it, such as the lines
-/// around it.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PanicLocation<Position = SourcePosition> {
@@ -78,7 +69,6 @@ pub enum PanicLocation<Position = SourcePosition> {
 }
 
 impl<Position> PanicLocation<Position> {
-    /// The same location with each saved position replaced by what `map` makes of it.
     pub fn map_position<Next>(self, mut map: impl FnMut(Position) -> Next) -> PanicLocation<Next> {
         match self {
             Self::At {
@@ -93,17 +83,11 @@ impl<Position> PanicLocation<Position> {
     }
 }
 
-/// Why an attempt that panicked has no location for the panic.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub enum MissingPanicLocation {
-    /// The hook this crate installs did not run for the panic: another panic hook replaced it, or
-    /// the panic was resumed with `std::panic::resume_unwind`, which runs no hook.
     NotSeenByHook,
-    /// The hook ran and the standard library gave it no location.
     MissingFromPanicInfo,
-    /// The native runner observed a crash without a source position.
-    NotReportedByRunner,
 }
 
 enum PanicObservation {
@@ -137,7 +121,6 @@ pub(crate) struct FinishedScenario {
 }
 
 impl FinishedScenario {
-    /// Resolves the latest observed panic against the scenario's source file and step progress.
     pub(crate) fn resolve_panic_location(self, source: ScenarioSource) -> PanicLocation {
         match self.latest_panic {
             PanicObservation::At {
@@ -160,7 +143,6 @@ enum ScopeState {
     Finished,
 }
 
-/// Restores the thread's active scenario when a scenario finishes or unwinds.
 #[must_use]
 pub(crate) struct ScenarioBodyScope {
     state: ScopeState,
@@ -168,7 +150,6 @@ pub(crate) struct ScenarioBodyScope {
 }
 
 impl ScenarioBodyScope {
-    /// Exits the running scenario scope, restores the outer scope, and returns what was recorded.
     pub(crate) fn finish(mut self) -> FinishedScenario {
         let previous = match std::mem::replace(&mut self.state, ScopeState::Finished) {
             ScopeState::Active { previous } => previous,
@@ -204,14 +185,9 @@ impl Drop for ScenarioBodyScope {
 static INSTALL_HOOK: Once = Once::new();
 
 thread_local! {
-    /// The running scenario's step progress and latest panic.
     static ACTIVE_SCENARIO: RefCell<ActiveScenario> = const { RefCell::new(ActiveScenario::Outside) };
 }
 
-/// Installs, once per process, a panic hook that records a running scenario's panic location
-/// and prints expectation failures, delegating other payloads to the hook it replaced.
-/// Expectations record their caller and print before a typed unwind, which runs no panic hook.
-/// A hook installed before this one does not see expectation failures.
 pub(crate) fn install_panic_location_hook() {
     INSTALL_HOOK.call_once(|| {
         let replaced = std::panic::take_hook();
@@ -230,13 +206,10 @@ pub(crate) fn install_panic_location_hook() {
     });
 }
 
-/// Records a typed failure in a running scenario and prints before its typed unwind.
-/// The typed unwind does not run panic hooks.
 pub(crate) fn observe_typed_panic(location: &Location<'_>, message: &dyn Display) {
     record_typed_panic(Some(location), message);
 }
 
-/// Keeps an intentionally caught panic from replacing the scenario's latest observation.
 pub(crate) fn catch_matcher_panic<Output>(
     callable: impl FnOnce() -> Output + UnwindSafe,
 ) -> std::thread::Result<Output> {
@@ -294,7 +267,6 @@ fn print_panic_header(location: Option<&Location<'_>>, name: &str) {
     }
 }
 
-/// Starts tracking step progress and panics for one scenario run.
 pub(crate) fn enter_scenario_body() -> ScenarioBodyScope {
     let previous = ACTIVE_SCENARIO.replace(ActiveScenario::Running(RunningScenario {
         progress: StepProgress::BeforeGiven,
@@ -306,7 +278,6 @@ pub(crate) fn enter_scenario_body() -> ScenarioBodyScope {
     }
 }
 
-/// Advances the active scenario's current step.
 pub(crate) fn set_active_step(step: RecordedStep, lines: StepLines) {
     ACTIVE_SCENARIO.with_borrow_mut(|active| match active {
         ActiveScenario::Outside => {}

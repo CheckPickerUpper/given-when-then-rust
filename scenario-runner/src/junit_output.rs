@@ -5,7 +5,7 @@ use std::num::NonZeroUsize;
 
 use camino::{Utf8Path, Utf8PathBuf};
 use given_when_then::scenario_run::AttemptNumber;
-use quick_junit::{Report, TestCase, TestCaseStatus, TestRerun, XmlString};
+use quick_junit::{DeserializeError, Report, TestCase, TestCaseStatus, TestRerun, XmlString};
 use thiserror::Error;
 
 use crate::attempt_records::{
@@ -20,12 +20,26 @@ pub(crate) enum OutputStream {
     Stderr,
 }
 
-#[derive(Clone, Debug)]
-pub(crate) enum OutputGap {
+#[derive(Debug, Error)]
+pub(crate) enum RunOutputGap {
+    #[error("cargo test gives the report no test output; run with nextest to keep it")]
     CargoTest,
+    #[error(
+        "nextest wrote no JUnit report at {expected}; a JUnit path in the repository's nextest profile takes the place of this run's"
+    )]
     JunitMissing { expected: Utf8PathBuf },
-    JunitUnreadable { path: Utf8PathBuf, message: String },
-    NotInJunit { path: Utf8PathBuf },
+    #[error("The JUnit report {path} could not be read: {source}")]
+    JunitOpen {
+        path: Utf8PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error("The JUnit report {path} could not be read: {source}")]
+    JunitDecode {
+        path: Utf8PathBuf,
+        #[source]
+        source: DeserializeError,
+    },
 }
 
 #[derive(Debug)]
@@ -84,7 +98,7 @@ pub(crate) enum RunOutputs {
         tests: BTreeMap<(String, String), JunitCaseOutput>,
     },
     NotCaptured {
-        reason: OutputGap,
+        gap: RunOutputGap,
     },
 }
 
@@ -93,13 +107,16 @@ pub(crate) struct CaseOutputLookup<'target> {
     pub(crate) native_test: &'target str,
 }
 
-pub(crate) enum CaseCapture {
+pub(crate) enum CaseCapture<'outputs> {
     Junit {
-        path: Utf8PathBuf,
+        path: &'outputs Utf8Path,
         capture: JunitCapture,
     },
-    NotCaptured {
-        reason: OutputGap,
+    NotInJunit {
+        path: &'outputs Utf8Path,
+    },
+    RunNotCaptured {
+        gap: &'outputs RunOutputGap,
     },
 }
 
@@ -108,13 +125,13 @@ pub(crate) enum JunitCapture {
     Skipped { output: JunitOutput },
 }
 
-pub(crate) enum CaseTestEvidence {
+pub(crate) enum CaseTestEvidence<'outputs> {
     Ordinary {
-        capture: CaseCapture,
+        capture: CaseCapture<'outputs>,
     },
     RejectedFlaky {
         outputs: AttemptSequence<JunitAttemptOutput>,
-        junit: Utf8PathBuf,
+        junit: &'outputs Utf8Path,
         message: Option<String>,
     },
 }
@@ -128,29 +145,29 @@ pub(crate) struct RecordedAttempt {
 pub(crate) fn read_junit_outputs(path: &Utf8Path) -> RunOutputs {
     let file = match File::open(path) {
         Ok(file) => file,
-        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+        Err(source) if source.kind() == io::ErrorKind::NotFound => {
             return RunOutputs::NotCaptured {
-                reason: OutputGap::JunitMissing {
+                gap: RunOutputGap::JunitMissing {
                     expected: path.to_owned(),
                 },
             };
         }
-        Err(error) => {
+        Err(source) => {
             return RunOutputs::NotCaptured {
-                reason: OutputGap::JunitUnreadable {
+                gap: RunOutputGap::JunitOpen {
                     path: path.to_owned(),
-                    message: error.to_string(),
+                    source,
                 },
             };
         }
     };
     let report = match Report::deserialize(BufReader::new(file)) {
         Ok(report) => report,
-        Err(error) => {
+        Err(source) => {
             return RunOutputs::NotCaptured {
-                reason: OutputGap::JunitUnreadable {
+                gap: RunOutputGap::JunitDecode {
                     path: path.to_owned(),
-                    message: error.to_string(),
+                    source,
                 },
             };
         }
@@ -170,72 +187,79 @@ pub(crate) fn read_junit_outputs(path: &Utf8Path) -> RunOutputs {
     }
 }
 
-pub(crate) fn take_case_evidence(
-    outputs: &mut RunOutputs,
+pub(crate) fn take_case_evidence<'outputs>(
+    outputs: &'outputs mut RunOutputs,
     lookup: &CaseOutputLookup<'_>,
-) -> CaseTestEvidence {
+) -> CaseTestEvidence<'outputs> {
     match outputs {
         RunOutputs::Junit { path, tests } => {
             match tests.remove(&(lookup.binary.to_owned(), lookup.native_test.to_owned())) {
                 Some(JunitCaseOutput::Completed(attempts)) => CaseTestEvidence::Ordinary {
                     capture: CaseCapture::Junit {
-                        path: path.clone(),
+                        path: path.as_path(),
                         capture: JunitCapture::Completed(attempts),
                     },
                 },
                 Some(JunitCaseOutput::RejectedFlaky { attempts, message }) => {
                     CaseTestEvidence::RejectedFlaky {
                         outputs: attempts,
-                        junit: path.clone(),
+                        junit: path.as_path(),
                         message,
                     }
                 }
                 Some(JunitCaseOutput::Skipped { output }) => CaseTestEvidence::Ordinary {
                     capture: CaseCapture::Junit {
-                        path: path.clone(),
+                        path: path.as_path(),
                         capture: JunitCapture::Skipped { output },
                     },
                 },
                 None => CaseTestEvidence::Ordinary {
-                    capture: CaseCapture::NotCaptured {
-                        reason: OutputGap::NotInJunit { path: path.clone() },
+                    capture: CaseCapture::NotInJunit {
+                        path: path.as_path(),
                     },
                 },
             }
         }
-        RunOutputs::NotCaptured { reason } => CaseTestEvidence::Ordinary {
-            capture: CaseCapture::NotCaptured {
-                reason: reason.clone(),
-            },
+        RunOutputs::NotCaptured { gap } => CaseTestEvidence::Ordinary {
+            capture: CaseCapture::RunNotCaptured { gap },
         },
     }
 }
 
 pub(crate) fn assign_case_outputs(
     attempts: AttemptSequence<SavedAttempt>,
-    capture: CaseCapture,
+    capture: CaseCapture<'_>,
 ) -> AttemptSequence<RecordedAttempt> {
     match capture {
-        CaseCapture::NotCaptured { reason } => {
-            let message = output_gap_text(&reason);
+        CaseCapture::RunNotCaptured { gap } => {
+            let reason = gap.to_string();
             map_attempts(attempts, |saved| RecordedAttempt {
                 saved,
                 output: AttemptOutput::NotCaptured {
-                    reason: message.clone(),
+                    reason: reason.clone(),
+                },
+            })
+        }
+        CaseCapture::NotInJunit { path } => {
+            let reason = not_in_junit_text(path);
+            map_attempts(attempts, |saved| RecordedAttempt {
+                saved,
+                output: AttemptOutput::NotCaptured {
+                    reason: reason.clone(),
                 },
             })
         }
         CaseCapture::Junit {
             path,
             capture: JunitCapture::Completed(outputs),
-        } => assign_junit_outputs(&path, attempts, outputs),
+        } => assign_junit_outputs(path, attempts, outputs),
         CaseCapture::Junit {
             path,
             capture: JunitCapture::Skipped { .. },
         } => {
             let saved_count = attempts.earlier.len() + 1;
             let refusal = JunitOutputAssignmentRefusal::Skipped { saved_count };
-            unassigned_attempts(&path, attempts, &refusal)
+            unassigned_attempts(path, attempts, &refusal)
         }
     }
 }
@@ -265,10 +289,13 @@ pub(crate) fn assign_junit_outputs(
     }
 }
 
-pub(crate) fn incomplete_capture_output(capture: CaseCapture) -> AttemptOutput {
+pub(crate) fn incomplete_capture_output(capture: CaseCapture<'_>) -> AttemptOutput {
     match capture {
-        CaseCapture::NotCaptured { reason } => AttemptOutput::NotCaptured {
-            reason: output_gap_text(&reason),
+        CaseCapture::RunNotCaptured { gap } => AttemptOutput::NotCaptured {
+            reason: gap.to_string(),
+        },
+        CaseCapture::NotInJunit { path } => AttemptOutput::NotCaptured {
+            reason: not_in_junit_text(path),
         },
         CaseCapture::Junit {
             capture: JunitCapture::Completed(attempts),
@@ -285,21 +312,8 @@ pub(crate) fn latest_junit_output(attempts: AttemptSequence<JunitAttemptOutput>)
     junit_output_to_attempt_output(attempts.latest.output)
 }
 
-pub(crate) fn output_gap_text(gap: &OutputGap) -> String {
-    match gap {
-        OutputGap::CargoTest => {
-            "cargo test gives the report no test output; run with nextest to keep it".to_owned()
-        }
-        OutputGap::JunitMissing { expected } => format!(
-            "nextest wrote no JUnit report at {expected}; a JUnit path in the repository's nextest profile takes the place of this run's"
-        ),
-        OutputGap::JunitUnreadable { path, message } => {
-            format!("The JUnit report {path} could not be read: {message}")
-        }
-        OutputGap::NotInJunit { path } => {
-            format!("The JUnit report {path} has no entry for this test")
-        }
-    }
+fn not_in_junit_text(path: &Utf8Path) -> String {
+    format!("The JUnit report {path} has no entry for this test")
 }
 
 fn unassigned_attempts(

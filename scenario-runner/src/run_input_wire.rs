@@ -197,8 +197,6 @@ pub(crate) enum CaseInputOutcome {
         #[serde(skip_serializing_if = "Option::is_none")]
         detail: Option<String>,
         authored_skip: bool,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        progress: Option<WireScenarioProgress>,
     },
     Ran {
         attempts: Vec<CaseAttempt>,
@@ -270,11 +268,6 @@ pub(crate) enum AttemptFailure {
         message: String,
         location: WirePanicLocation,
     },
-    UnknownStep {
-        summary: String,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        progress: Option<WireScenarioProgress>,
-    },
 }
 
 #[derive(Clone, Debug, Serialize)]
@@ -294,14 +287,7 @@ pub(crate) struct AssertionFailure {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum AssertionFailureKind {
     Mismatch,
-    Refused {
-        reason: String,
-    },
-    UnconfirmedMark {
-        expected_to_fail: bool,
-        #[serde(skip_serializing_if = "Option::is_none")]
-        reason: Option<String>,
-    },
+    Refused { reason: String },
 }
 
 #[derive(Clone, Copy, Debug, Serialize)]
@@ -356,14 +342,6 @@ pub(crate) enum WireStepRef {
         ordinal: usize,
         label: AdditionalStepLabel,
     },
-}
-
-#[derive(Clone, Copy, Debug, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub(crate) enum WireScenarioProgress {
-    BeforeStep,
-    InStep { step: WireStepRef },
-    AllStepsPassed,
 }
 
 #[derive(Clone, Debug, Serialize)]

@@ -1,6 +1,6 @@
 use std::ffi::OsString;
 use std::fs::File;
-use std::io::BufReader;
+use std::io::{self, BufReader};
 use std::num::NonZeroUsize;
 
 use camino::{Utf8Path, Utf8PathBuf};
@@ -27,12 +27,10 @@ pub(crate) fn native_attempt_result<Position>(
     outcome: &AttemptOutcome<Position>,
 ) -> NativeAttemptResult {
     match outcome {
-        AttemptOutcome::Passed
-        | AttemptOutcome::Skipped { .. }
-        | AttemptOutcome::NotYetProven(_) => NativeAttemptResult::Passed,
-        AttemptOutcome::Panicked(_)
-        | AttemptOutcome::UnexpectedPass(_)
-        | AttemptOutcome::Failed { .. } => NativeAttemptResult::Failed,
+        AttemptOutcome::Passed | AttemptOutcome::NotYetProven(_) => NativeAttemptResult::Passed,
+        AttemptOutcome::Panicked(_) | AttemptOutcome::UnexpectedPass(_) => {
+            NativeAttemptResult::Failed
+        }
     }
 }
 
@@ -96,29 +94,38 @@ pub(crate) enum AttemptOrderIssue {
 
 #[derive(Debug, Error)]
 pub(crate) enum AttemptReadIssue {
-    #[error("The results directory {directory} could not be opened: {error}")]
+    #[error("The results directory {directory} could not be opened: {source}")]
     Directory {
         directory: Utf8PathBuf,
-        error: String,
+        #[source]
+        source: io::Error,
     },
-    #[error("An entry in the results directory {directory} could not be read: {error}")]
+    #[error("An entry in the results directory {directory} could not be read: {source}")]
     DirectoryEntry {
         directory: Utf8PathBuf,
-        error: String,
+        #[source]
+        source: io::Error,
     },
     #[error("Result file {name:?} in {directory} has a name that is not UTF-8")]
     FileName {
         directory: Utf8PathBuf,
         name: String,
     },
-    #[error("The result file {file} could not be opened: {error}")]
-    OpenFile { file: Utf8PathBuf, error: String },
-    #[error("The result file {file} could not be decoded at line {line}, column {column}: {error}")]
+    #[error("The result file {file} could not be opened: {source}")]
+    OpenFile {
+        file: Utf8PathBuf,
+        #[source]
+        source: io::Error,
+    },
+    #[error(
+        "The result file {file} could not be decoded at line {line}, column {column}: {source}",
+        line = .source.line(),
+        column = .source.column(),
+    )]
     DecodeFile {
         file: Utf8PathBuf,
-        line: usize,
-        column: usize,
-        error: String,
+        #[source]
+        source: serde_json::Error,
     },
 }
 
@@ -156,10 +163,10 @@ pub(crate) fn read_attempt_records(directory: &Utf8Path) -> AttemptRecords {
     };
     let entries = match json_directory_entries(directory) {
         Ok(entries) => entries,
-        Err(error) => {
+        Err(source) => {
             records.read_issues.push(AttemptReadIssue::Directory {
                 directory: directory.to_owned(),
-                error: error.to_string(),
+                source,
             });
             return records;
         }
@@ -170,10 +177,10 @@ pub(crate) fn read_attempt_records(directory: &Utf8Path) -> AttemptRecords {
                 Ok(attempt) => records.attempts.push(attempt),
                 Err(issue) => records.read_issues.push(issue),
             },
-            JsonDirectoryEntry::Unreadable(error) => {
+            JsonDirectoryEntry::Unreadable(source) => {
                 records.read_issues.push(AttemptReadIssue::DirectoryEntry {
                     directory: directory.to_owned(),
-                    error: error.to_string(),
+                    source,
                 });
             }
             JsonDirectoryEntry::NonUtf8Name(name) => {
@@ -196,21 +203,11 @@ pub(crate) fn read_attempt_records(directory: &Utf8Path) -> AttemptRecords {
 fn read_attempt(path: &Utf8Path, file: Utf8PathBuf) -> Result<SavedAttempt, AttemptReadIssue> {
     let input = match File::open(path) {
         Ok(input) => input,
-        Err(error) => {
-            return Err(AttemptReadIssue::OpenFile {
-                file,
-                error: error.to_string(),
-            });
-        }
+        Err(source) => return Err(AttemptReadIssue::OpenFile { file, source }),
     };
     match serde_json::from_reader::<_, ScenarioRecord<String>>(BufReader::new(input)) {
         Ok(record) => Ok(SavedAttempt { file, record }),
-        Err(error) => Err(AttemptReadIssue::DecodeFile {
-            file,
-            line: error.line(),
-            column: error.column(),
-            error: error.to_string(),
-        }),
+        Err(source) => Err(AttemptReadIssue::DecodeFile { file, source }),
     }
 }
 

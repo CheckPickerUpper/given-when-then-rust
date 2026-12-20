@@ -8,8 +8,7 @@ use given_when_then::panic_location::{
 };
 use given_when_then::scenario_catalog::ScenarioSteps;
 use given_when_then::scenario_run::{
-    AttemptNumber, AttemptOutcome, NativeAssertion, NativeFailure, NativeMark, Panic, PanicMessage,
-    PanicStep,
+    AttemptNumber, AttemptOutcome, Panic, PanicMessage, PanicStep,
 };
 
 use crate::attempt_records::SavedAttempt;
@@ -19,16 +18,14 @@ use crate::run_input_wire::{
     CaseAttempt, WireAssertionPolarity, WireCallSite, WirePanicLocation, WireSourcePosition,
 };
 use crate::step_conversion::{
-    convert_recorded_step, convert_scenario_progress, convert_step_address,
-    convert_then_step_position, duration_milliseconds, u32_to_usize_saturating,
-    wire_source_position,
+    convert_recorded_step, convert_then_step_position, duration_milliseconds,
+    u32_to_usize_saturating, wire_source_position,
 };
 
 pub(crate) fn convert_case_attempt(
     saved: SavedAttempt,
     output: AttemptOutput,
     steps: &ScenarioSteps,
-    runner_name: &str,
 ) -> CaseAttempt {
     let number = match saved.record.attempt {
         AttemptNumber::Nextest { number } => Some(number),
@@ -39,34 +36,26 @@ pub(crate) fn convert_case_attempt(
         duration_ms: duration_milliseconds(saved.record.duration),
         completed_at: Some(saved.record.completed_at),
         output,
-        result: convert_attempt_outcome(saved.record.outcome, steps, runner_name),
+        result: convert_attempt_outcome(saved.record.outcome, steps),
     }
 }
 
 pub(crate) fn convert_unverified_attempt(
     saved: SavedAttempt,
     steps: &ScenarioSteps,
-    runner_name: &str,
 ) -> CaseAttempt {
     let output = AttemptOutput::NotCaptured {
         reason: "Attempt output was not assigned because the case is incomplete.".to_owned(),
     };
-    convert_case_attempt(saved, output, steps, runner_name)
+    convert_case_attempt(saved, output, steps)
 }
 
 fn convert_attempt_outcome(
     outcome: AttemptOutcome<SourcePosition>,
     steps: &ScenarioSteps,
-    runner_name: &str,
 ) -> AttemptResult {
     match outcome {
         AttemptOutcome::Passed => AttemptResult::Passed,
-        AttemptOutcome::Skipped { reason } => AttemptResult::Failed {
-            failure: AttemptFailure::UnknownStep {
-                summary: format!("Test recorded a skip outcome ({reason}) during execution."),
-                progress: None,
-            },
-        },
         AttemptOutcome::NotYetProven(expected) => AttemptResult::NotYetProven {
             step: convert_then_step_position(expected.step),
             assertion: assertion_from_expectation(
@@ -74,7 +63,7 @@ fn convert_attempt_outcome(
                 AssertionIntent::ExpectedToFail,
                 AssertionFailureKind::Mismatch,
                 Some(wire_source_position(expected.location.position)),
-                convert_call_site(expected.location.call_site, runner_name),
+                convert_call_site(expected.location.call_site),
             ),
             because: expected.because.map(|reason| reason.as_str().to_owned()),
         },
@@ -83,31 +72,24 @@ fn convert_attempt_outcome(
             assertion: assertion_from_unexpected_pass(
                 passed.assertion,
                 Some(wire_source_position(passed.location.position)),
-                convert_call_site(passed.location.call_site, runner_name),
+                convert_call_site(passed.location.call_site),
             ),
             because: passed.because.map(|reason| reason.as_str().to_owned()),
         },
         AttemptOutcome::Panicked(panic) => AttemptResult::Failed {
-            failure: convert_panic(*panic, steps, runner_name),
-        },
-        AttemptOutcome::Failed { failure } => AttemptResult::Failed {
-            failure: convert_native_failure(*failure, steps, runner_name),
+            failure: convert_panic(*panic, steps),
         },
     }
 }
 
-fn convert_panic(
-    panic: Panic<SourcePosition>,
-    steps: &ScenarioSteps,
-    runner_name: &str,
-) -> AttemptFailure {
+fn convert_panic(panic: Panic<SourcePosition>, steps: &ScenarioSteps) -> AttemptFailure {
     let step = match panic.step {
         PanicStep::BeforeGiven => None,
         PanicStep::InStep(recorded) => Some(convert_recorded_step(recorded, steps)),
     };
     match (step, panic.message) {
         (Some(step), PanicMessage::Expectation(failure)) => {
-            let (position, call_site) = panic_location_parts(panic.location, runner_name);
+            let (position, call_site) = panic_location_parts(panic.location);
             AttemptFailure::Assertions {
                 step,
                 declaration: None,
@@ -121,7 +103,7 @@ fn convert_panic(
             }
         }
         (Some(step), PanicMessage::RefusedExpectation(refusal)) => {
-            let (position, call_site) = panic_location_parts(panic.location, runner_name);
+            let (position, call_site) = panic_location_parts(panic.location);
             AttemptFailure::Assertions {
                 step,
                 declaration: None,
@@ -131,102 +113,23 @@ fn convert_panic(
         (None, PanicMessage::Expectation(failure)) => AttemptFailure::Panic {
             step: None,
             message: failure.to_string(),
-            location: convert_panic_location(panic.location, runner_name),
+            location: convert_panic_location(panic.location),
         },
         (None, PanicMessage::RefusedExpectation(refusal)) => AttemptFailure::Panic {
             step: None,
             message: refusal.to_string(),
-            location: convert_panic_location(panic.location, runner_name),
+            location: convert_panic_location(panic.location),
         },
         (step, PanicMessage::Text { text }) => AttemptFailure::Panic {
             step,
             message: text,
-            location: convert_panic_location(panic.location, runner_name),
+            location: convert_panic_location(panic.location),
         },
         (step, PanicMessage::NotText) => AttemptFailure::Panic {
             step,
             message: "The test panicked with a non-string payload.".to_owned(),
-            location: convert_panic_location(panic.location, runner_name),
+            location: convert_panic_location(panic.location),
         },
-    }
-}
-
-fn convert_native_failure(
-    failure: NativeFailure<SourcePosition>,
-    steps: &ScenarioSteps,
-    runner_name: &str,
-) -> AttemptFailure {
-    match failure {
-        NativeFailure::StepFailed {
-            step,
-            declaration,
-            assertions,
-            ..
-        } => AttemptFailure::Assertions {
-            step: convert_step_address(step, steps),
-            declaration: Some(wire_source_position(declaration)),
-            assertions: assertions
-                .into_iter()
-                .map(|assertion| convert_native_assertion(assertion, runner_name))
-                .collect(),
-        },
-        NativeFailure::UnknownStep { progress, .. } => AttemptFailure::UnknownStep {
-            summary: "The test failed without naming a scenario step.".to_owned(),
-            progress: Some(convert_scenario_progress(progress, steps)),
-        },
-    }
-}
-
-fn convert_native_assertion(
-    assertion: NativeAssertion<SourcePosition>,
-    runner_name: &str,
-) -> AssertionFailure {
-    match assertion {
-        NativeAssertion::Mismatch {
-            comparison,
-            position,
-            call_site,
-        } => assertion_from_expectation(
-            comparison,
-            AssertionIntent::Required,
-            AssertionFailureKind::Mismatch,
-            Some(wire_source_position(position)),
-            convert_call_site(call_site, runner_name),
-        ),
-        NativeAssertion::Refused {
-            comparison,
-            reason,
-            position,
-            call_site,
-        } => assertion_from_expectation(
-            comparison,
-            AssertionIntent::Required,
-            AssertionFailureKind::Refused { reason },
-            Some(wire_source_position(position)),
-            convert_call_site(call_site, runner_name),
-        ),
-        NativeAssertion::Marked {
-            result,
-            comparison,
-            position,
-            call_site,
-            ..
-        } => {
-            let expected_to_fail = match result {
-                NativeMark::ExpectedMismatch => true,
-                NativeMark::UnexpectedPass => false,
-            };
-            assertion_from_expectation(
-                comparison,
-                AssertionIntent::ExpectedToFail,
-                AssertionFailureKind::UnconfirmedMark {
-                    expected_to_fail,
-                    reason: None,
-                },
-                Some(wire_source_position(position)),
-                convert_call_site(call_site, runner_name),
-            )
-        }
     }
 }
 
@@ -291,7 +194,6 @@ fn convert_polarity(polarity: &AssertionPolarity) -> WireAssertionPolarity {
 
 fn panic_location_parts(
     location: PanicLocation<SourcePosition>,
-    runner_name: &str,
 ) -> (Option<WireSourcePosition>, WireCallSite) {
     match location {
         PanicLocation::At {
@@ -299,7 +201,7 @@ fn panic_location_parts(
             call_site,
         } => (
             Some(wire_source_position(position)),
-            convert_call_site(call_site, runner_name),
+            convert_call_site(call_site),
         ),
         PanicLocation::Missing(reason) => (
             None,
@@ -311,17 +213,14 @@ fn panic_location_parts(
     }
 }
 
-fn convert_panic_location(
-    location: PanicLocation<SourcePosition>,
-    runner_name: &str,
-) -> WirePanicLocation {
+fn convert_panic_location(location: PanicLocation<SourcePosition>) -> WirePanicLocation {
     match location {
         PanicLocation::At {
             position,
             call_site,
         } => WirePanicLocation::At {
             position: wire_source_position(position),
-            call_site: convert_call_site(call_site, runner_name),
+            call_site: convert_call_site(call_site),
         },
         PanicLocation::Missing(reason) => WirePanicLocation::Missing {
             reason: missing_panic_location_text(reason).to_owned(),
@@ -329,22 +228,18 @@ fn convert_panic_location(
     }
 }
 
-fn convert_call_site(call_site: StepCallSite<SourcePosition>, runner_name: &str) -> WireCallSite {
+fn convert_call_site(call_site: StepCallSite<SourcePosition>) -> WireCallSite {
     match call_site {
         StepCallSite::InStep => WireCallSite::InStep,
         StepCallSite::Called(position) => WireCallSite::Called {
             position: wire_source_position(position),
         },
-        StepCallSite::NotFound(reason) => convert_call_site_not_found(reason, runner_name),
+        StepCallSite::NotFound(reason) => convert_call_site_not_found(reason),
     }
 }
 
-fn convert_call_site_not_found(reason: CallSiteNotFound, runner_name: &str) -> WireCallSite {
+fn convert_call_site_not_found(reason: CallSiteNotFound) -> WireCallSite {
     match reason {
-        CallSiteNotFound::NotRecordedByRunner => WireCallSite::NotFound {
-            reason: format!("{runner_name} did not record a scenario call site."),
-            frames: Vec::new(),
-        },
         CallSiteNotFound::StepNotEntered {
             scenario_file,
             frames,
@@ -405,9 +300,6 @@ fn missing_panic_location_text(reason: MissingPanicLocation) -> &'static str {
         }
         MissingPanicLocation::MissingFromPanicInfo => {
             "The standard library gave no place in the source for this panic"
-        }
-        MissingPanicLocation::NotReportedByRunner => {
-            "The runner did not report a source position for this process exit"
         }
     }
 }

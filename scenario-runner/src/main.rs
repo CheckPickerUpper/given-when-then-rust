@@ -39,7 +39,8 @@ use clap::{Args, Parser, Subcommand};
 use report_run::{RuntimeTools, run_and_report};
 use report_tool::{CompareRequest, ReportTool, check_settings, compare_reports};
 use run_refusal::RunRefusal;
-use runner_invocation::{CargoRunner, CargoTool, RunnerInvocation};
+use runner_invocation::{CargoTool, RunnerInvocation};
+use rust_metadata::CargoRunner;
 use saved_report_rerun::load_saved_rerun;
 use scenario_filters::{RawFilterInput, ScenarioFilters};
 
@@ -147,9 +148,9 @@ fn executable_from_env(spec: ExecutableEnv<'_>) -> OsString {
 fn rerun_case(tools: RuntimeTools<'_>, run: &RerunArguments) -> Result<ExitCode, RunRefusal> {
     let resolved = load_saved_rerun(&run.from, &run.case)?;
     let invocation = RunnerInvocation::rerun(
-        CargoRunner::from(resolved.runner_kind),
+        resolved.runner_kind,
         &resolved.saved_arguments,
-        &resolved.metadata.manifest,
+        &resolved.manifest,
         resolved.target,
     )?;
     run_and_report(tools, &invocation, None)

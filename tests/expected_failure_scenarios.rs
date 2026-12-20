@@ -516,10 +516,8 @@ fn broken_setup_or_unrelated_then_failures_always_record_panicked() {
             );
         }
         AttemptOutcome::Passed
-        | AttemptOutcome::Skipped { .. }
         | AttemptOutcome::NotYetProven(_)
-        | AttemptOutcome::UnexpectedPass(_)
-        | AttemptOutcome::Failed { .. } => panic!("Expected Panicked in Given"),
+        | AttemptOutcome::UnexpectedPass(_) => panic!("Expected Panicked in Given"),
     }
 
     let (when_out, when_rec) =
@@ -539,10 +537,8 @@ fn broken_setup_or_unrelated_then_failures_always_record_panicked() {
             );
         }
         AttemptOutcome::Passed
-        | AttemptOutcome::Skipped { .. }
         | AttemptOutcome::NotYetProven(_)
-        | AttemptOutcome::UnexpectedPass(_)
-        | AttemptOutcome::Failed { .. } => panic!("Expected Panicked in When"),
+        | AttemptOutcome::UnexpectedPass(_) => panic!("Expected Panicked in When"),
     }
 
     for test_name in [
@@ -569,10 +565,8 @@ fn broken_setup_or_unrelated_then_failures_always_record_panicked() {
                 );
             }
             AttemptOutcome::Passed
-            | AttemptOutcome::Skipped { .. }
             | AttemptOutcome::NotYetProven(_)
-            | AttemptOutcome::UnexpectedPass(_)
-            | AttemptOutcome::Failed { .. } => {
+            | AttemptOutcome::UnexpectedPass(_) => {
                 panic!("{test_name} must record Panicked, got {:?}", record.outcome)
             }
         }
@@ -633,10 +627,8 @@ fn a_second_failing_comparison_in_then_fails_immediately_naming_the_first_locati
                 }
             }
             AttemptOutcome::Passed
-            | AttemptOutcome::Skipped { .. }
             | AttemptOutcome::NotYetProven(_)
-            | AttemptOutcome::UnexpectedPass(_)
-            | AttemptOutcome::Failed { .. } => {
+            | AttemptOutcome::UnexpectedPass(_) => {
                 panic!("{test_name} must record Panicked")
             }
         }
@@ -663,10 +655,8 @@ fn helper_failing_comparisons_resolve_call_site_back_to_then() {
             assert_helper_call_site(&expected_failure.location.call_site, mismatch_call_line);
         }
         AttemptOutcome::Passed
-        | AttemptOutcome::Skipped { .. }
         | AttemptOutcome::UnexpectedPass(_)
-        | AttemptOutcome::Panicked(_)
-        | AttemptOutcome::Failed { .. } => panic!("Expected NotYetProven"),
+        | AttemptOutcome::Panicked(_) => panic!("Expected NotYetProven"),
     }
 
     let (pass_out, pass_rec) = run_recorded_test(
@@ -680,11 +670,7 @@ fn helper_failing_comparisons_resolve_call_site_back_to_then() {
             assert_eq!(unexpected_pass.location.position.line, HELPER_PASS_LINE);
             assert_helper_call_site(&unexpected_pass.location.call_site, pass_call_line);
         }
-        AttemptOutcome::Passed
-        | AttemptOutcome::Skipped { .. }
-        | AttemptOutcome::NotYetProven(_)
-        | AttemptOutcome::Panicked(_)
-        | AttemptOutcome::Failed { .. } => {
+        AttemptOutcome::Passed | AttemptOutcome::NotYetProven(_) | AttemptOutcome::Panicked(_) => {
             panic!("Expected UnexpectedPass")
         }
     }

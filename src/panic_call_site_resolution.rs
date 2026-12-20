@@ -23,17 +23,11 @@ impl<Position> StepCallSite<Position> {
             Self::NotFound(reason) => StepCallSite::NotFound(reason),
         }
     }
-
-    #[must_use]
-    pub const fn not_recorded() -> Self {
-        Self::NotFound(CallSiteNotFound::NotRecordedByRunner)
-    }
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub enum CallSiteNotFound {
-    NotRecordedByRunner,
     StepNotEntered {
         scenario_file: Utf8PathBuf,
         frames: Vec<CapturedFrame>,

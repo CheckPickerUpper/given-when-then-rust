@@ -21,13 +21,6 @@ pub(crate) struct BinaryEvidence {
     pub(crate) catalogs: Vec<CatalogFragment>,
 }
 
-impl BinaryEvidence {
-    #[must_use]
-    pub(crate) fn catalog_count(&self) -> usize {
-        self.catalogs.len()
-    }
-}
-
 #[derive(Debug, Error)]
 pub(crate) enum CatalogReadRefusal {
     #[error("Cannot read the catalog directory {directory} of {binary}: {source}")]

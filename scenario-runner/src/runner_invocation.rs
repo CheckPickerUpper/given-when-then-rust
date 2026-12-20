@@ -17,7 +17,7 @@ use crate::cargo_test_listing::{
     CargoListingPurpose, CargoListingRequest, list_cargo_test_binaries,
 };
 use crate::catalog_tests::CatalogedBinary;
-use crate::junit_output::{OutputGap, RunOutputs, read_junit_outputs};
+use crate::junit_output::{RunOutputGap, RunOutputs, read_junit_outputs};
 use crate::nextest_arguments::{
     ArchiveExtraction, nextest_arguments_for_scenarios, nextest_manifest_options,
     prepare_archive_extraction, retained_nextest_arguments,
@@ -28,13 +28,13 @@ use crate::rerun_invocation::{rerun_arguments, verify_rerun_selection};
 use crate::run_directory::RunDirectory;
 use crate::run_input_wire::AppliedFilters;
 use crate::run_refusal::RunRefusal;
-use crate::rust_metadata::ManifestReplay;
+use crate::rust_metadata::{CargoRunner, ManifestReplay, cargo_runner_spec};
 use crate::saved_report_rerun::RerunTarget;
 use crate::scenario_execution::{
     cargo_arguments_for_scenarios, cargo_target_executions, list_cargo_selection,
     verify_scenario_tests,
 };
-use crate::scenario_filters::{ScenarioFilters, select_scenario_tests};
+use crate::scenario_filters::{ScenarioFilters, applied_filters, select_scenario_tests};
 use crate::test_selection::{NativeTest, TestSelection};
 use crate::workspace_manifest::rerun_paths;
 
@@ -101,21 +101,6 @@ enum InvocationArguments {
         target: RerunTarget,
         archive: ArchiveExtraction,
     },
-}
-
-#[derive(Clone, Copy)]
-pub(crate) enum CargoRunner {
-    Test,
-    Nextest,
-}
-
-impl CargoRunner {
-    fn subcommand_arguments(self) -> &'static [&'static str] {
-        match self {
-            Self::Test => &["test"],
-            Self::Nextest => &["nextest", "run"],
-        }
-    }
 }
 
 enum Runner {
@@ -219,9 +204,7 @@ impl RunnerInvocation {
     #[must_use]
     pub(crate) fn applied_filters(&self) -> Option<AppliedFilters> {
         match &self.arguments {
-            InvocationArguments::Original { filters, .. } => {
-                filters.as_ref().map(ScenarioFilters::to_applied_filters)
-            }
+            InvocationArguments::Original { filters, .. } => filters.as_ref().map(applied_filters),
             InvocationArguments::Rerun { .. } => None,
         }
     }
@@ -281,7 +264,7 @@ impl RunnerInvocation {
         match self.runner {
             Runner::Nextest => read_junit_outputs(&run.junit),
             Runner::CargoTest { .. } => RunOutputs::NotCaptured {
-                reason: OutputGap::CargoTest,
+                gap: RunOutputGap::CargoTest,
             },
         }
     }
@@ -421,7 +404,7 @@ impl RunnerCommands<'_> {
         arguments: &[String],
     ) -> Command {
         let mut command = cargo_tool.command();
-        command.args(self.invocation.cargo_runner().subcommand_arguments());
+        command.args(cargo_runner_spec(self.invocation.cargo_runner()).subcommand);
         match &self.invocation.runner {
             Runner::Nextest => {
                 command
