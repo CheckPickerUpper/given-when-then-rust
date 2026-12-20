@@ -1,13 +1,13 @@
-//! The native selectors for one case of a saved report.
-
-use given_when_then_report::{NativeTest, RerunTarget};
 use nextest_metadata::{RustBinaryId, RustBinaryIdNameAndKind};
 use thiserror::Error;
 
 use crate::libtest_arguments::append_libtest_exact_names;
 use crate::nextest_arguments::append_nextest_exact_tests;
 use crate::run_refusal::RunRefusal;
-use crate::runner_invocation::{CargoRunner, ListedBinary, listed_native_tests};
+use crate::runner_invocation::{CargoRunner, ListedBinary};
+use crate::saved_report_rerun::RerunTarget;
+use crate::scenario_execution::listed_native_tests;
+use crate::test_selection::NativeTest;
 
 pub(crate) fn verify_rerun_selection(
     target: &RerunTarget,
@@ -68,7 +68,6 @@ pub(crate) struct CargoTargetRefusal {
     pub(crate) kind: String,
 }
 
-/// The Cargo target flags for the native binary ID used by discovery and reruns.
 pub(crate) fn cargo_target_arguments(
     binary: &RustBinaryId,
 ) -> Result<Vec<String>, CargoTargetRefusal> {

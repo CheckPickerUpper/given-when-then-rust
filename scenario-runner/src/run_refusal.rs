@@ -1,5 +1,3 @@
-//! Why a run stopped before writing its report, with what each step saw.
-
 use std::io;
 use std::path::PathBuf;
 use std::process::{Command, ExitStatus};
@@ -7,35 +5,20 @@ use std::string::FromUtf8Error;
 
 use camino::Utf8PathBuf;
 use given_when_then::scenario_run::ScenarioCase;
-use given_when_then_report::{
-    GoRunRefusal, HtmlReportRefusal, LuauRunRefusal, NativeTest, ReportReadRefusal,
-    ReportWriteRefusal, RerunTargetRefusal, RunReportRefusal, RunnerExit, ScenarioFilterRefusal,
-    ScenarioFilters, TestSelectionRefusal,
-};
 use nextest_metadata::RustBinaryId;
 use thiserror::Error;
 
+use crate::build_run_input::BuildRunInputRefusal;
+use crate::catalog_tests::CatalogReadRefusal;
+use crate::report_tool::ReportToolRefusal;
 use crate::rerun_invocation::CargoTargetRefusal;
+use crate::run_input_wire::RunnerExit;
+use crate::saved_report_rerun::SavedReportRefusal;
+use crate::scenario_filters::{ScenarioFilterRefusal, ScenarioFilters};
+use crate::test_selection::{NativeTest, TestSelectionRefusal};
 
-/// A step of the run that failed, holding the command line, exit status and output it saw.
 #[derive(Debug, Error)]
 pub(crate) enum RunRefusal {
-    #[error(transparent)]
-    ReadGoRun(#[from] Box<GoRunRefusal>),
-    #[error("Go reports use `gwt test -case` to rerun a case")]
-    GoRerun,
-    #[error(transparent)]
-    ReadLuauRun(#[from] Box<LuauRunRefusal>),
-    #[error("roblox-ts reports use `oja-gwt test --case` to rerun a case")]
-    LuauRerun,
-    #[error("Gleam scenarios run through `cargo given-when-then gleam`")]
-    GleamCargoRunner,
-    #[error("Gleam scenario run was refused: {0}")]
-    Gleam(#[from] crate::gleam_run::GleamRunRefusal),
-    #[error(transparent)]
-    Odin(#[from] crate::odin_run::OdinRunRefusal),
-    #[error("Odin scenarios run through `cargo given-when-then odin`")]
-    OdinCargoRunner,
     #[error("Cannot read the workspace metadata: {0}")]
     Metadata(#[source] cargo_metadata::Error),
     #[error("Cannot read the launch directory: {0}")]
@@ -52,23 +35,8 @@ pub(crate) enum RunRefusal {
         #[source]
         source: io::Error,
     },
-    #[error("Cannot read the settings file {path}: {source}")]
-    ReadSettings {
-        path: Utf8PathBuf,
-        #[source]
-        source: io::Error,
-    },
-    #[error("The settings file {path} is refused: {source}")]
-    Settings {
-        path: Utf8PathBuf,
-        #[source]
-        source: toml::de::Error,
-    },
-    #[error("Use one settings file. Found both {root} and {config}")]
-    MultipleSettingsFiles {
-        root: Utf8PathBuf,
-        config: Utf8PathBuf,
-    },
+    #[error(transparent)]
+    ReportTool(#[from] ReportToolRefusal),
     #[error("Cannot create the directory {directory}: {source}")]
     CreateDirectory {
         directory: Utf8PathBuf,
@@ -81,11 +49,13 @@ pub(crate) enum RunRefusal {
         #[source]
         source: io::Error,
     },
+    #[error(transparent)]
+    CatalogRead(#[from] CatalogReadRefusal),
     #[error("Cannot encode the nextest tool config {path}: {source}")]
     EncodeToolConfig {
         path: Utf8PathBuf,
         #[source]
-        source: toml::ser::Error,
+        source: serde_json::Error,
     },
     #[error("Cannot write the nextest tool config {path}: {source}")]
     WriteToolConfig {
@@ -161,9 +131,7 @@ pub(crate) enum RunRefusal {
         arguments: Vec<String>,
     },
     #[error(transparent)]
-    ReadSavedReport(#[from] ReportReadRefusal),
-    #[error(transparent)]
-    RerunTarget(#[from] RerunTargetRefusal),
+    SavedReport(#[from] SavedReportRefusal),
     #[error("Cannot rerun {case} ({native_test}): {source}")]
     RerunTargetKind {
         case: ScenarioCase<String>,
@@ -210,28 +178,21 @@ pub(crate) enum RunRefusal {
         source: TestSelectionRefusal,
     },
     #[error(transparent)]
-    Join(#[from] RunReportRefusal),
+    BuildRunInput(#[from] BuildRunInputRefusal),
     #[error("Cannot write {path}: {source}")]
-    ReportFile {
+    RunInputFile {
         path: Utf8PathBuf,
         #[source]
         source: io::Error,
     },
-    #[error("Cannot write {path}: {source}")]
-    WriteJson {
+    #[error("Cannot encode {path}: {source}")]
+    WriteRunInput {
         path: Utf8PathBuf,
         #[source]
-        source: ReportWriteRefusal,
-    },
-    #[error("Cannot write {path}: {source}")]
-    WriteHtml {
-        path: Utf8PathBuf,
-        #[source]
-        source: HtmlReportRefusal,
+        source: serde_json::Error,
     },
 }
 
-/// A command's non-zero exit, with all the output it produced.
 #[derive(Debug, Error)]
 #[error("{command} exited with {status}\n--- stdout ---\n{stdout}\n--- stderr ---\n{stderr}")]
 pub(crate) struct CommandFailure {
@@ -241,7 +202,6 @@ pub(crate) struct CommandFailure {
     pub(crate) stderr: String,
 }
 
-/// Why a command could not run or its standard output could not be read.
 #[derive(Debug, Error)]
 pub(crate) enum CommandRefusal {
     #[error("Cannot start {command}: {source}")]
@@ -260,23 +220,34 @@ pub(crate) enum CommandRefusal {
     },
 }
 
-/// The command as it would be typed, with the environment it sets.
 pub(crate) fn command_line(command: &Command) -> String {
     format!("{command:?}")
 }
 
-/// Converts a subprocess exit into its saved report evidence.
 pub(crate) fn runner_exit(status: ExitStatus) -> RunnerExit {
     match status.code() {
         Some(code) => RunnerExit::Code { code },
         None => RunnerExit::Signal {
-            status: status.to_string(),
+            signal: exit_signal(status),
         },
     }
 }
 
-/// Runs a command to completion and returns its standard output, refusing a
-/// non-zero exit with the standard error it printed.
+#[cfg(unix)]
+fn exit_signal(status: ExitStatus) -> i32 {
+    use std::os::unix::process::ExitStatusExt;
+
+    let Some(signal) = status.signal() else {
+        return 0;
+    };
+    signal
+}
+
+#[cfg(not(unix))]
+fn exit_signal(_status: ExitStatus) -> i32 {
+    0
+}
+
 pub(crate) fn captured_output(command: &mut Command) -> Result<String, CommandRefusal> {
     let output = command.output().map_err(|source| CommandRefusal::Spawn {
         command: command_line(command),

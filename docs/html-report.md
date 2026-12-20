@@ -1,6 +1,6 @@
 # HTML report
 
-Every run writes a standalone `report.html` page and a matching `report.json` file. Open the [live HTML report demo](https://checkpickerupper.github.io/given-when-then-rust/) to try the search, filters, and step diffs in your browser.
+Every run writes a `run-input.json` file and hands it to `gwt-report`, which produces a standalone `report.html` page and a matching `report.json` file. Open the [live HTML report demo](https://checkpickerupper.github.io/given-when-then-rust/) to try the search, filters, and step diffs in your browser.
 
 ![Standalone HTML report showing a failing step diff, syntax-highlighted source frame, expected failure row, and expanded retry attempt](../assets/report-overview.png)
 
@@ -37,8 +37,9 @@ Expanding a case reveals:
 
 Each run creates a unique directory named `run-<YYYYMMDDTHHMMSSZ>-<random>/` under the report directory (`target/given-when-then` by default for Rust):
 
-- `report.html`: Standalone HTML page to open in a browser.
-- `report.json`: Machine-readable report written with `schema_version: 3`. The reader accepts schema versions 1, 2, and 3.
+- `report.html`: Standalone HTML page rendered by `gwt-report` to open in a browser.
+- `report.json`: Machine-readable report rendered by `gwt-report` with `schema_version: 1`.
+- `run-input.json`: Runner input written by `cargo given-when-then` (`schema_version: 1`) and read by `gwt-report render`.
 - `attempts/`: One JSON file per test attempt, written by tests when `GIVEN_WHEN_THEN_RECORD_DIR` is set by the runner.
 - `catalogs/`: One catalog JSON file per compiled test binary.
 - `junit.xml` and `nextest-tool-config.toml`: Created for `nextest` runs so nextest writes JUnit XML with captured stdout and stderr into the run directory.

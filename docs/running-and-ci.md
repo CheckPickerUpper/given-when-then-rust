@@ -1,17 +1,19 @@
 # Running scenarios
 
-`cargo given-when-then` runs a Rust test suite once with `cargo test` or `cargo nextest`, joins each test binary's scenario catalog with the recorded attempts, and writes `report.html` and `report.json`.
+`cargo given-when-then` runs a Rust test suite once with `cargo test` or `cargo nextest`, joins each test binary's scenario catalog with the recorded attempts into `run-input.json`, and calls `gwt-report` to write `report.html` and `report.json`.
 
 ## Install
 
-Add the library to your workspace as a dev-dependency and install the Cargo subcommand from crates.io:
+Add the library to your workspace as a dev-dependency, then install `cargo-given-when-then` and `given-when-then-report` (which provides the `gwt-report` binary):
 
 ```sh
 cargo add --dev given-when-then
-cargo install --locked cargo-given-when-then
+cargo install --locked cargo-given-when-then given-when-then-report
 ```
 
-You can also run scenarios directly with plain `cargo test` or `cargo nextest run` without installing `cargo-given-when-then`. Because generated test names follow your Rust module and function paths, standard filtering works directly:
+Set `GWT_REPORT_BIN` if `gwt-report` is not on `PATH`.
+
+You can also run scenarios directly with plain `cargo test` or `cargo nextest run` without installing `cargo-given-when-then` or `gwt-report`. Because generated test names follow your Rust module and function paths, standard filtering works directly:
 
 ```sh
 cargo test --test rpg_scenarios rpg_combat::potion_cap::potion_healing
@@ -84,9 +86,9 @@ cargo given-when-then compare \
   --current target/given-when-then/run-new/report.json
 ```
 
-Pass `--report-dir <PATH>` to choose where the new comparison directory is created; otherwise it is written beside the current run. The command writes `report.html` and `comparison.json` (`schema_version: 2`) and prints both paths.
+Pass `--report-dir <PATH>` to choose where the new comparison directory is created; otherwise it is written beside the current run. `cargo given-when-then compare` delegates to `gwt-report compare`, which writes `report.html` and `comparison.json` (`schema_version: 1`) and prints both paths.
 
-The comparison page groups cases into regressions, newly passing cases, declaration changes (feature, rule, scenario, steps, skip reason, or example values), other status changes, added or removed cases, and unchanged cases. `compare` accepts `report.json` schema versions 1, 2, and 3.
+The comparison page groups cases into regressions, newly passing cases, declaration changes (feature, rule, scenario, steps, skip reason, or example values), other status changes, added or removed cases, and unchanged cases. `gwt-report` reads `report.json` with `schema_version: 1`.
 
 ## Validating settings before a run
 
@@ -125,8 +127,8 @@ jobs:
       - uses: actions/checkout@v4
       - uses: dtolnay/rust-toolchain@stable
       - uses: taiki-e/install-action@nextest
-      - name: Install cargo-given-when-then
-        run: cargo install --locked cargo-given-when-then
+      - name: Install cargo-given-when-then and gwt-report
+        run: cargo install --locked cargo-given-when-then given-when-then-report
       - name: Run scenarios
         run: cargo given-when-then nextest
       - name: Upload scenario report

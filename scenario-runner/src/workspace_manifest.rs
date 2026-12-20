@@ -1,15 +1,13 @@
-//! Records the directory context of an explicit Cargo manifest for saved reruns.
-
 use std::borrow::Cow;
 use std::io::ErrorKind;
 
 use camino::{Utf8Path, Utf8PathBuf};
-use given_when_then_report::{
-    BuildPathReplay, ConfigFileReplay, ExplicitManifestReplay, ManifestReplay,
-};
 
 use crate::cargo_test_arguments::ManifestOptions;
 use crate::run_refusal::RunRefusal;
+use crate::rust_metadata::{
+    BuildPathReplay, ConfigFileReplay, ExplicitManifestReplay, ManifestReplay, build_path_argument,
+};
 
 pub(crate) enum ReplayPaths<'run> {
     Original,
@@ -24,22 +22,20 @@ pub(crate) struct ReplayWorkspace<'run> {
 }
 
 impl ReplayWorkspace<'_> {
-    /// Replays a recorded config file or passes an inline value through unchanged.
     pub(crate) fn config_argument<'value>(
         &'value self,
         index: usize,
         value: &'value str,
     ) -> &'value str {
-        self.config_files
-            .iter()
-            .find(|file| file.index == index)
-            .map_or(value, |file| file.path.argument())
+        match self.config_files.iter().find(|file| file.index == index) {
+            Some(file) => build_path_argument(&file.path),
+            None => value,
+        }
     }
 
-    /// Uses recorded target directory evidence, or anchors the original value for older reports.
     pub(crate) fn target_directory(&self, index: usize, value: &str) -> Cow<'_, str> {
         match self.target_directories.get(index) {
-            Some(path) => Cow::Borrowed(path.argument()),
+            Some(path) => Cow::Borrowed(build_path_argument(path)),
             None => Cow::Owned(self.launch_directory.join(value).into_string()),
         }
     }
@@ -54,9 +50,12 @@ pub(crate) fn record_manifest(
     };
     let launch_directory = launch_directory()?;
     let workspace_root = resolved_path(workspace_root)?;
+    let roots = ManifestRoots {
+        launch_directory: &launch_directory,
+        workspace_root: &workspace_root,
+    };
     let manifest_path = record_file_path(launch_directory.join(&options.path), &workspace_root);
-    let config_files =
-        record_config_files(&options.config_values, &launch_directory, &workspace_root)?;
+    let config_files = record_config_files(&options.config_values, roots)?;
     let target_directories = options
         .target_directories
         .iter()
@@ -83,7 +82,7 @@ pub(crate) fn rerun_paths(selection: &ManifestReplay) -> Result<ReplayPaths<'_>,
                 return Ok(ReplayPaths::Original);
             }
             Ok(ReplayPaths::Workspace(ReplayWorkspace {
-                manifest_path: evidence.manifest_path.argument(),
+                manifest_path: build_path_argument(&evidence.manifest_path),
                 launch_directory: &evidence.launch_directory,
                 config_files: &evidence.config_files,
                 target_directories: &evidence.target_directories,
@@ -92,15 +91,19 @@ pub(crate) fn rerun_paths(selection: &ManifestReplay) -> Result<ReplayPaths<'_>,
     }
 }
 
+#[derive(Clone, Copy)]
+struct ManifestRoots<'path> {
+    launch_directory: &'path Utf8Path,
+    workspace_root: &'path Utf8Path,
+}
+
 fn record_config_files(
     config_values: &[String],
-    launch_directory: &Utf8Path,
-    workspace_root: &Utf8Path,
+    roots: ManifestRoots<'_>,
 ) -> Result<Vec<ConfigFileReplay>, RunRefusal> {
     let mut files = Vec::new();
     for (index, value) in config_values.iter().enumerate() {
-        let anchored = launch_directory.join(value);
-        // Cargo treats an existing path as a config file even if its name contains '='.
+        let anchored = roots.launch_directory.join(value);
         if value.contains('=')
             && !anchored
                 .try_exists()
@@ -111,7 +114,7 @@ fn record_config_files(
         {
             continue;
         }
-        let path = record_file_path(anchored, workspace_root);
+        let path = record_file_path(anchored, roots.workspace_root);
         files.push(ConfigFileReplay { index, path });
     }
     Ok(files)
@@ -133,16 +136,13 @@ fn record_file_path(anchored: Utf8PathBuf, workspace_root: &Utf8Path) -> BuildPa
 fn resolve_target_directory(path: &Utf8Path) -> Option<Utf8PathBuf> {
     match path.canonicalize_utf8() {
         Ok(resolved) => Some(resolved),
-        Err(source) if source.kind() == ErrorKind::NotFound => {
-            // A dangling symlink exists even when canonicalization cannot find its destination.
-            match path.symlink_metadata() {
-                Err(source) if source.kind() == ErrorKind::NotFound => {
-                    let (parent, component) = path.parent().zip(path.file_name())?;
-                    resolve_target_directory(parent).map(|directory| directory.join(component))
-                }
-                Ok(_) | Err(_) => None,
+        Err(source) if source.kind() == ErrorKind::NotFound => match path.symlink_metadata() {
+            Err(source) if source.kind() == ErrorKind::NotFound => {
+                let (parent, component) = path.parent().zip(path.file_name())?;
+                resolve_target_directory(parent).map(|directory| directory.join(component))
             }
-        }
+            Ok(_) | Err(_) => None,
+        },
         Err(_) => None,
     }
 }

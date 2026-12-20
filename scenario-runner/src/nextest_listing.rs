@@ -1,25 +1,19 @@
-//! The test binaries and selection that `cargo nextest list` reports.
-
 use std::ffi::OsStr;
 use std::process::Command;
 
 use camino::Utf8Path;
-use given_when_then_report::{TestSelection, catalog_tests};
 
 use crate::nextest_tool_config::tool_config_arguments;
 use crate::run_refusal::{CommandRefusal, RunRefusal, captured_output, command_line};
-use crate::runner_invocation::{ListedBinary, cargo};
+use crate::runner_invocation::{CargoTool, ListedBinary};
+use crate::test_selection::{TestSelection, catalog_tests};
 
-/// Builds the tests and reads nextest's list of every binary with the run's filters.
-///
-/// Each binary's catalog tests come from its own ignored-test list, because nextest
-/// lists no tests for a binary its filter skipped and that binary still has a catalog.
-/// It reads the run's tool config, as the run does, so both see the same nextest settings.
 pub(crate) fn list_nextest_binaries(
+    cargo_tool: &CargoTool,
     arguments: impl IntoIterator<Item = impl AsRef<OsStr>>,
     tool_config: &Utf8Path,
 ) -> Result<Vec<ListedBinary>, RunRefusal> {
-    let mut list = nextest_list_command(arguments, tool_config);
+    let mut list = nextest_list_command(cargo_tool, arguments, tool_config);
     let output = captured_output(&mut list).map_err(|refusal| match refusal {
         CommandRefusal::CommandFailed(failure) if failure.status.code() == Some(2) => {
             RunRefusal::NextestListUsage(failure)
@@ -57,10 +51,11 @@ pub(crate) fn list_nextest_binaries(
 }
 
 fn nextest_list_command(
+    cargo_tool: &CargoTool,
     arguments: impl IntoIterator<Item = impl AsRef<OsStr>>,
     tool_config: &Utf8Path,
 ) -> Command {
-    let mut list = cargo();
+    let mut list = cargo_tool.command();
     list.args(["nextest", "list", "--message-format", "json"])
         .args(tool_config_arguments(tool_config))
         .args(arguments);
@@ -69,16 +64,25 @@ fn nextest_list_command(
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
+
     use camino::Utf8Path;
 
     use super::{list_nextest_binaries, nextest_list_command};
+    use crate::runner_invocation::CargoTool;
 
     const HINT: &str =
         "This command passes its arguments to `cargo nextest list` as well as `cargo nextest run`";
 
+    fn test_cargo() -> CargoTool {
+        CargoTool::new(OsString::from("cargo"))
+    }
+
     #[test]
     fn nextest_listing_keeps_run_only_options_out_of_its_arguments() {
+        let cargo = test_cargo();
         let command = nextest_list_command(
+            &cargo,
             ["--package".to_owned(), "checkout".to_owned()],
             Utf8Path::new("run/nextest-tool-config.toml"),
         );
@@ -91,7 +95,9 @@ mod tests {
 
     #[test]
     fn a_run_only_option_keeps_nextests_refusal_and_explains_profiles() {
+        let cargo = test_cargo();
         let refusal = list_nextest_binaries(
+            &cargo,
             ["--no-fail-fast".to_owned()],
             Utf8Path::new("unused-nextest-tool-config.toml"),
         )
@@ -105,9 +111,11 @@ mod tests {
 
     #[test]
     fn a_build_failure_keeps_nextests_refusal_without_usage_advice() {
+        let cargo = test_cargo();
         let tool_config = camino::absolute_utf8(".scratch/unused-nextest-tool-config.toml")
             .expect("the test has a current directory");
         let refusal = list_nextest_binaries(
+            &cargo,
             [
                 "--manifest-path".to_owned(),
                 ".scratch/missing/Cargo.toml".to_owned(),

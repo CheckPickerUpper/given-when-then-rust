@@ -1,10 +1,8 @@
-//! The commit a run built and the paths changed since it, read from Git.
-
 use std::process::Command;
 
 use camino::Utf8Path;
-use given_when_then_report::{GitReadFailure, WorktreeStatus};
 
+use crate::run_input_wire::{GitReadFailure, WorktreeStatus};
 use crate::run_refusal::{command_line, runner_exit};
 
 pub(crate) struct CheckoutReadings {
@@ -12,7 +10,6 @@ pub(crate) struct CheckoutReadings {
     pub(crate) worktree: Result<WorktreeStatus, GitReadFailure>,
 }
 
-/// Reads HEAD and worktree status independently so a failed command preserves the other reading.
 pub(crate) fn read_checkout(workspace_root: &Utf8Path) -> CheckoutReadings {
     let mut head = git(workspace_root, &["rev-parse", "HEAD"]);
     let commit = read_git(&mut head).map(|output| output.trim().to_owned());

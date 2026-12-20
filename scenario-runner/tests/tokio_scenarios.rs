@@ -1,28 +1,180 @@
-//! Saved outcomes and source frames for asynchronous scenarios in both native runners.
-
-// Clippy's allow-*-in-tests covers #[cfg(test)] code in a workspace member (rust-clippy#13981).
 #![cfg(test)]
 
 use std::collections::BTreeMap;
+use std::fmt;
 use std::fs;
-use std::num::NonZeroUsize;
 use std::path::PathBuf;
 use std::process::Command;
-use std::time::Duration;
 
 use camino::{Utf8Path, Utf8PathBuf};
-use given_when_then::panic_location::{PanicLocation, SourcePosition, StepCallSite};
 use given_when_then::scenario_catalog::AdditionalStepLabel;
-use given_when_then::scenario_run::{
-    AttemptOutcome, PanicStep, PhaseOccurrence, RecordedStep, RecordedStepPosition, StepPhase,
-};
-use given_when_then_report::{
-    FramedPoint, FramedPosition, LocatedCaseKind, RunReport, SavedAttempt, read_run_report,
-};
+use given_when_then::scenario_run::StepPhase;
 use nextest_metadata::NextestExitCode;
+use serde::Deserialize;
 
 const SCENARIOS_PATH: &str = "tests/tokio_scenarios.rs";
 const SCENARIOS: &str = include_str!("fixtures/tokio_scenarios.rs");
+
+#[derive(Deserialize)]
+struct SavedReport {
+    schema_version: u32,
+    run: SavedReportRun,
+    features: Vec<SavedFeature>,
+}
+
+#[derive(Deserialize)]
+struct SavedReportRun {
+    #[serde(default)]
+    notes: Vec<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct SavedFeature {
+    sections: Vec<SavedFeatureSection>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SavedFeatureSection {
+    Scenario { scenario: SavedScenario },
+    Rule { scenarios: Vec<SavedScenario> },
+}
+
+#[derive(Deserialize)]
+struct SavedScenario {
+    behavior: String,
+    body: SavedScenarioBody,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SavedScenarioBody {
+    ToDo,
+    Cases(SavedScenarioCases),
+}
+
+#[derive(Deserialize)]
+struct SavedScenarioCases {
+    cases: SavedCaseSet,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SavedCaseSet {
+    Single { case: SavedReportCase },
+    Examples { rows: Vec<SavedExampleCase> },
+}
+
+#[derive(Deserialize)]
+struct SavedExampleCase {
+    key: String,
+    case: SavedReportCase,
+}
+
+#[derive(Deserialize)]
+struct SavedReportCase {
+    outcome: SavedCaseOutcome,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SavedCaseOutcome {
+    NotRun {},
+    Ran { attempts: SavedAttemptSequence },
+    Incomplete {},
+}
+
+#[derive(Deserialize)]
+struct SavedAttemptSequence {
+    #[serde(default)]
+    earlier: Vec<SavedAttempt>,
+    latest: SavedAttempt,
+}
+
+#[derive(Deserialize)]
+struct SavedAttempt {
+    completed_at: Option<String>,
+    result: SavedAttemptResult,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SavedAttemptResult {
+    Passed,
+    NotYetProven {},
+    UnexpectedPass {},
+    Failed { failure: SavedAttemptFailure },
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SavedAttemptFailure {
+    Assertions {
+        step: SavedStepRef,
+        assertions: Vec<SavedAssertionFailure>,
+    },
+    Panic {},
+    Interrupted {},
+    UnknownStep {},
+}
+
+#[derive(Debug, Deserialize, Eq, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SavedStepRef {
+    Primary {
+        phase: StepPhase,
+    },
+    Additional {
+        phase: StepPhase,
+        ordinal: usize,
+        label: AdditionalStepLabel,
+    },
+}
+
+#[derive(Debug, Deserialize)]
+struct SavedAssertionFailure {
+    position: Option<SavedFramedPosition>,
+    call_site: SavedCallSite,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SavedCallSite {
+    InStep,
+    Called { position: SavedFramedPosition },
+    NotFound {},
+}
+
+#[derive(Debug, Deserialize, Eq, PartialEq)]
+struct SavedSourcePosition {
+    file: Utf8PathBuf,
+    line: usize,
+    column: Option<usize>,
+}
+
+impl fmt::Display for SavedSourcePosition {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self.column {
+            Some(column) => write!(formatter, "{}:{}:{column}", self.file, self.line),
+            None => write!(formatter, "{}:{}", self.file, self.line),
+        }
+    }
+}
+
+#[derive(Debug, Deserialize)]
+struct SavedFramedPosition {
+    #[serde(flatten)]
+    position: SavedSourcePosition,
+    frame: SavedCodeFrame,
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SavedCodeFrame {
+    Read {},
+    Unreadable {},
+    LineOutsideFile {},
+}
 
 #[test]
 fn tokio_scenarios_keep_outcomes_and_the_step_that_called_a_failing_async_helper() {
@@ -64,8 +216,10 @@ fn tokio_scenarios_keep_outcomes_and_the_step_that_called_a_failing_async_helper
                 .last()
                 .expect("The command prints the report path"),
         );
-        let report = read_run_report(&report_path.with_extension("json"))
-            .expect("The JSON report is readable");
+        let bytes =
+            fs::read(report_path.with_extension("json")).expect("The JSON report is readable");
+        let report: SavedReport =
+            serde_json::from_slice(&bytes).expect("The JSON report decodes as schema version 1");
         let html = fs::read_to_string(report_path).expect("The HTML report is readable");
         assert_async_outcomes(&report, &html);
     }
@@ -75,8 +229,8 @@ fn write_project(path: &Utf8Path) {
     let repository = Utf8Path::new(env!("CARGO_MANIFEST_DIR"))
         .parent()
         .expect("The runner package is in the repository");
-    let dependency_path = toml::Value::String(repository.as_str().to_owned());
-    // The two failures run in an independent consumer so the workspace suite can pass.
+    let dependency_path = serde_json::to_string(repository.as_str())
+        .expect("The repository path encodes as a TOML string");
     let manifest = format!(
         r#"[package]
 name = "async-scenario-consumer"
@@ -105,68 +259,88 @@ tokio = {{ version = "1", optional = true, default-features = false }}
     fs::write(path.join(SCENARIOS_PATH), SCENARIOS).expect("The fixture scenarios are writable");
 }
 
-fn assert_async_outcomes(report: &RunReport, html: &str) {
-    assert!(report.read_issues.is_empty());
-    assert!(report.unmatched_attempts.is_empty());
+fn assert_async_outcomes(report: &SavedReport, html: &str) {
+    assert_eq!(report.schema_version, 1);
+    assert_eq!(report.run.notes, Vec::<serde_json::Value>::new());
     let mut attempts = BTreeMap::new();
-    for located in report.located_cases() {
-        let LocatedCaseKind::Written { case, .. } = located.case else {
-            panic!("Every async scenario in the fixture is written");
-        };
-        let [attempt]: [&SavedAttempt; 1] = case
-            .report_case()
-            .outcome
-            .saved_attempts()
-            .try_into()
-            .expect("Each scenario case saves exactly one attempt");
-        assert!(attempt.record.duration > Duration::ZERO);
-        assert!(
-            attempts
-                .insert(attempt.record.case.to_string(), &attempt.record.outcome)
-                .is_none()
-        );
+    for feature in &report.features {
+        for section in &feature.sections {
+            let scenarios = match section {
+                SavedFeatureSection::Scenario { scenario } => std::slice::from_ref(scenario),
+                SavedFeatureSection::Rule { scenarios } => scenarios.as_slice(),
+            };
+            for scenario in scenarios {
+                let SavedScenarioBody::Cases(written) = &scenario.body else {
+                    panic!("Every async scenario in the fixture is written");
+                };
+                match &written.cases {
+                    SavedCaseSet::Single { case } => {
+                        record_single_attempt(&scenario.behavior, case, &mut attempts);
+                    }
+                    SavedCaseSet::Examples { rows } => {
+                        for row in rows {
+                            let address = format!("{}/{}", scenario.behavior, row.key);
+                            record_single_attempt(&address, &row.case, &mut attempts);
+                        }
+                    }
+                }
+            }
+        }
     }
     assert_eq!(attempts.len(), 4);
     assert!(matches!(
         attempts.get("balance.lookup/checking"),
-        Some(AttemptOutcome::Passed)
+        Some(SavedAttemptResult::Passed)
     ));
     assert!(matches!(
         attempts.get("balance.bonus"),
-        Some(AttemptOutcome::NotYetProven(_))
+        Some(SavedAttemptResult::NotYetProven {})
     ));
     assert!(matches!(
         attempts.get("balance.interest"),
-        Some(AttemptOutcome::UnexpectedPass(_))
+        Some(SavedAttemptResult::UnexpectedPass {})
     ));
     assert!(html.contains("Not yet proven"));
     assert!(html.contains("Unexpected pass"));
+    assert_failed_cache_case(attempts.get("balance.cache").copied(), html);
+}
 
-    let Some(AttemptOutcome::Panicked(panic)) = attempts.get("balance.cache") else {
-        panic!("The failed async expectation is recorded as a panic");
-    };
-    assert_eq!(
-        panic.step,
-        PanicStep::InStep(RecordedStep {
-            phase: StepPhase::Then,
-            occurrence: PhaseOccurrence::FIRST,
-            position: RecordedStepPosition::Additional {
-                ordinal: NonZeroUsize::MIN,
-                label: AdditionalStepLabel::But,
-            },
-        })
-    );
-    let PanicLocation::At {
-        position: FramedPosition::Point(FramedPoint { position, .. }),
-        call_site:
-            StepCallSite::Called(FramedPosition::Point(FramedPoint {
-                position: caller, ..
-            })),
-    } = &panic.location
+fn assert_failed_cache_case(cache_result: Option<&SavedAttemptResult>, html: &str) {
+    let Some(SavedAttemptResult::Failed {
+        failure: SavedAttemptFailure::Assertions { step, assertions },
+    }) = cache_result
     else {
         panic!(
-            "The report locates the assertion and the step that awaited the helper with exact columns: {:?}",
-            panic.location
+            "The failed async expectation is recorded as an assertion failure: {cache_result:?}"
+        );
+    };
+    assert_eq!(
+        *step,
+        SavedStepRef::Additional {
+            phase: StepPhase::Then,
+            ordinal: 1,
+            label: AdditionalStepLabel::But,
+        }
+    );
+    let [assertion] = assertions.as_slice() else {
+        panic!("Expected one failing assertion, found {assertions:?}");
+    };
+    let (
+        Some(SavedFramedPosition {
+            position,
+            frame: SavedCodeFrame::Read {},
+        }),
+        SavedCallSite::Called {
+            position:
+                SavedFramedPosition {
+                    position: caller,
+                    frame: SavedCodeFrame::Read {},
+                },
+        },
+    ) = (&assertion.position, &assertion.call_site)
+    else {
+        panic!(
+            "The report locates the assertion and the step that awaited the helper with exact columns: {assertion:?}"
         );
     };
     assert_eq!(
@@ -192,7 +366,24 @@ fn assert_async_outcomes(report: &RunReport, html: &str) {
     }
 }
 
-fn fixture_position(statement: &str, token: &str) -> SourcePosition {
+fn record_single_attempt<'report>(
+    address: &str,
+    case: &'report SavedReportCase,
+    attempts: &mut BTreeMap<String, &'report SavedAttemptResult>,
+) {
+    let SavedCaseOutcome::Ran { attempts: sequence } = &case.outcome else {
+        panic!("Each async fixture case runs and saves an attempt");
+    };
+    assert!(sequence.earlier.is_empty());
+    assert!(sequence.latest.completed_at.is_some());
+    assert!(
+        attempts
+            .insert(address.to_owned(), &sequence.latest.result)
+            .is_none()
+    );
+}
+
+fn fixture_position(statement: &str, token: &str) -> SavedSourcePosition {
     let (line_index, line) = SCENARIOS
         .lines()
         .enumerate()
@@ -201,9 +392,9 @@ fn fixture_position(statement: &str, token: &str) -> SourcePosition {
     let column_index = line
         .find(token)
         .expect("The source line contains the expected token");
-    SourcePosition {
+    SavedSourcePosition {
         file: SCENARIOS_PATH.into(),
-        line: u32::try_from(line_index + 1).expect("The fixture line number fits in u32"),
-        column: u32::try_from(column_index + 1).expect("The fixture column fits in u32"),
+        line: line_index + 1,
+        column: Some(column_index + 1),
     }
 }

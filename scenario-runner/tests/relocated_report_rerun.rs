@@ -1,6 +1,3 @@
-//! Rerunning a case from a copy of a saved report.
-
-// Clippy's allow-*-in-tests covers #[cfg(test)] code and does not count a workspace member's tests/ folder (rust-clippy#13981).
 #![cfg(test)]
 
 use std::fs;
@@ -8,8 +5,110 @@ use std::path::PathBuf;
 use std::process::Command;
 
 use camino::{Utf8Path, Utf8PathBuf};
-use given_when_then::scenario_run::{AttemptOutcome, ScenarioCase};
-use given_when_then_report::{LocatedCaseKind, RunReport, SavedAttempt, read_run_report};
+use serde::Deserialize;
+
+#[derive(Deserialize)]
+struct SavedReport {
+    schema_version: u32,
+    run: SavedReportRun,
+    features: Vec<SavedFeature>,
+}
+
+#[derive(Deserialize)]
+struct SavedReportRun {
+    runner: SavedRunnerInfo,
+    #[serde(default)]
+    notes: Vec<serde_json::Value>,
+}
+
+#[derive(Deserialize)]
+struct SavedRunnerInfo {
+    command: Vec<String>,
+    #[serde(default)]
+    arguments: Vec<String>,
+}
+
+#[derive(Deserialize)]
+struct SavedFeature {
+    sections: Vec<SavedFeatureSection>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SavedFeatureSection {
+    Scenario { scenario: SavedScenario },
+    Rule { scenarios: Vec<SavedScenario> },
+}
+
+#[derive(Deserialize)]
+struct SavedScenario {
+    behavior: String,
+    body: SavedScenarioBody,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SavedScenarioBody {
+    ToDo,
+    Cases(SavedScenarioCases),
+}
+
+#[derive(Deserialize)]
+struct SavedScenarioCases {
+    cases: SavedCaseSet,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SavedCaseSet {
+    Single { case: SavedReportCase },
+    Examples { rows: Vec<SavedExampleCase> },
+}
+
+#[derive(Deserialize)]
+struct SavedExampleCase {
+    key: String,
+    case: SavedReportCase,
+}
+
+#[derive(Deserialize)]
+struct SavedReportCase {
+    outcome: SavedCaseOutcome,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SavedCaseOutcome {
+    NotRun {},
+    Ran { attempts: SavedAttemptSequence },
+    Incomplete { earlier_attempts: Vec<SavedAttempt> },
+}
+
+#[derive(Deserialize)]
+struct SavedAttemptSequence {
+    #[serde(default)]
+    earlier: Vec<SavedAttempt>,
+    latest: SavedAttempt,
+}
+
+#[derive(Debug, Deserialize, Eq, PartialEq)]
+struct SavedAttempt {
+    result: SavedAttemptResult,
+}
+
+#[derive(Debug, Deserialize, Eq, PartialEq)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+enum SavedAttemptResult {
+    Passed,
+    NotYetProven {},
+    UnexpectedPass {},
+    Failed {},
+}
+
+struct RecordedCaseAttempt<'report> {
+    case_address: String,
+    attempt: &'report SavedAttempt,
+}
 
 #[test]
 fn reruns_only_the_selected_case_from_a_relocated_report() {
@@ -21,15 +120,8 @@ fn reruns_only_the_selected_case_from_a_relocated_report() {
         .join("report.json");
     let behavior = "checkout.member_discount";
     let sibling_example = "standard_order";
-    let selected_case = ScenarioCase::from(ScenarioCase::Example {
-        behavior,
-        key: "large_order",
-    });
-    let sibling_case = ScenarioCase::from(ScenarioCase::Example {
-        behavior,
-        key: sibling_example,
-    });
-    let case_key = selected_case.to_string();
+    let selected_case = format!("{behavior}/large_order");
+    let sibling_case = format!("{behavior}/{sibling_example}");
 
     for runner in ["test", "nextest"] {
         let original = tempfile::tempdir_in(&scratch).expect("The original report has a directory");
@@ -47,9 +139,10 @@ fn reruns_only_the_selected_case_from_a_relocated_report() {
             "--",
             sibling_example,
         ]);
-        let original_run =
-            read_run_report(&original_report).expect("The original report is readable");
-        assert_eq!(only_saved_attempt(&original_run).record.case, sibling_case);
+        let original_run = read_saved_report(&original_report);
+        assert_eq!(original_run.schema_version, 1);
+        assert_eq!(original_run.run.notes, Vec::<serde_json::Value>::new());
+        assert_eq!(only_saved_attempt(&original_run).case_address, sibling_case);
 
         fs::copy(&original_report, &relocated_report).expect("The saved report can be copied");
         original.close().expect("The original run can be removed");
@@ -59,26 +152,36 @@ fn reruns_only_the_selected_case_from_a_relocated_report() {
             "--from",
             relocated_report.as_str(),
             "--case",
-            &case_key,
+            &selected_case,
         ]);
-        let rerun = read_run_report(&rerun_report).expect("The rerun report is readable");
-        assert_eq!(rerun.run.runner.command().get(1), Some(&runner));
+        let rerun = read_saved_report(&rerun_report);
+        assert_eq!(rerun.schema_version, 1);
+        assert_eq!(rerun.run.notes, Vec::<serde_json::Value>::new());
+        assert_eq!(
+            rerun.run.runner.command.get(1).map(String::as_str),
+            Some(runner)
+        );
         assert!(
             rerun
                 .run
+                .runner
                 .arguments
                 .iter()
                 .any(|argument| argument == "--locked")
         );
 
-        let attempt = only_saved_attempt(&rerun);
-        assert_eq!(attempt.record.case, selected_case);
-        assert_eq!(attempt.record.outcome, AttemptOutcome::Passed);
+        let recorded = only_saved_attempt(&rerun);
+        assert_eq!(recorded.case_address, selected_case);
+        assert_eq!(recorded.attempt.result, SavedAttemptResult::Passed);
     }
 }
 
+fn read_saved_report(path: &Utf8Path) -> SavedReport {
+    let bytes = fs::read(path).expect("The saved report can be read");
+    serde_json::from_slice(&bytes).expect("The saved report decodes as schema version 1 JSON")
+}
+
 fn run_report_command(arguments: &[&str]) -> Utf8PathBuf {
-    // Cargo runs integration tests from the package and forwards the subcommand name to the binary.
     let output = Command::new(env!("CARGO_BIN_EXE_cargo-given-when-then"))
         .current_dir("..")
         .arg("given-when-then")
@@ -100,17 +203,71 @@ fn run_report_command(arguments: &[&str]) -> Utf8PathBuf {
     Utf8Path::new(html_report).with_extension("json")
 }
 
-fn only_saved_attempt(report: &RunReport) -> &SavedAttempt {
-    let [attempt] = report
-        .located_cases()
-        .into_iter()
-        .flat_map(|located| match located.case {
-            LocatedCaseKind::Written { case, .. } => case.report_case().outcome.saved_attempts(),
-            LocatedCaseKind::ToDo | LocatedCaseKind::Skipped { .. } => Vec::new(),
-        })
-        .chain(&report.unmatched_attempts)
-        .collect::<Vec<_>>()
-        .try_into()
-        .expect("The report contains exactly one saved attempt");
+fn only_saved_attempt(report: &SavedReport) -> RecordedCaseAttempt<'_> {
+    let mut recorded = Vec::new();
+    for feature in &report.features {
+        for section in &feature.sections {
+            let scenarios = match section {
+                SavedFeatureSection::Scenario { scenario } => std::slice::from_ref(scenario),
+                SavedFeatureSection::Rule { scenarios } => scenarios.as_slice(),
+            };
+            for scenario in scenarios {
+                collect_case_attempts(scenario, &mut recorded);
+            }
+        }
+    }
+    let [attempt] = recorded.try_into().unwrap_or_else(|items: Vec<_>| {
+        panic!("Expected exactly one saved attempt, found {}", items.len())
+    });
     attempt
+}
+
+fn collect_case_attempts<'report>(
+    scenario: &'report SavedScenario,
+    recorded: &mut Vec<RecordedCaseAttempt<'report>>,
+) {
+    let SavedScenarioBody::Cases(written) = &scenario.body else {
+        return;
+    };
+    match &written.cases {
+        SavedCaseSet::Single { case } => {
+            push_outcome_attempts(&scenario.behavior, &case.outcome, recorded);
+        }
+        SavedCaseSet::Examples { rows } => {
+            for row in rows {
+                let address = format!("{}/{}", scenario.behavior, row.key);
+                push_outcome_attempts(&address, &row.case.outcome, recorded);
+            }
+        }
+    }
+}
+
+fn push_outcome_attempts<'report>(
+    address: &str,
+    outcome: &'report SavedCaseOutcome,
+    recorded: &mut Vec<RecordedCaseAttempt<'report>>,
+) {
+    match outcome {
+        SavedCaseOutcome::NotRun {} => {}
+        SavedCaseOutcome::Ran { attempts } => {
+            for attempt in attempts
+                .earlier
+                .iter()
+                .chain(std::iter::once(&attempts.latest))
+            {
+                recorded.push(RecordedCaseAttempt {
+                    case_address: address.to_owned(),
+                    attempt,
+                });
+            }
+        }
+        SavedCaseOutcome::Incomplete { earlier_attempts } => {
+            for attempt in earlier_attempts {
+                recorded.push(RecordedCaseAttempt {
+                    case_address: address.to_owned(),
+                    attempt,
+                });
+            }
+        }
+    }
 }

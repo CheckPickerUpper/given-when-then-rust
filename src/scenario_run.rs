@@ -1,5 +1,3 @@
-//! Native test attempts written to the run's result directory.
-
 mod native_step_trace;
 
 use std::any::Any;
@@ -29,8 +27,6 @@ pub use given_when_then_names::steps::{
 };
 pub use native_step_trace::{InterruptedStepFrame, InterruptedStepTrace, NativeStepTrace};
 
-/// Identifies a native test by the same values as its catalog entry.
-/// Displays the stable case key as the behavior ID or as `behavior/key` for an example.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ScenarioCase<Text = &'static str> {
@@ -63,7 +59,6 @@ impl From<ScenarioCase<&str>> for ScenarioCase<String> {
     }
 }
 
-/// The text or structured comparison a panic carried.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum PanicMessage {
@@ -74,9 +69,7 @@ pub enum PanicMessage {
 }
 
 impl PanicMessage {
-    /// Reads an expectation failure or the text ordinary Rust assertions put in the payload.
     pub(crate) fn from_payload(payload: &(dyn Any + Send)) -> Self {
-        // std returns the panic payload as `Box<dyn Any + Send>` and offers no other reader.
         if let Some(refusal) = payload.downcast_ref::<RefusedExpectation>() {
             return Self::RefusedExpectation(refusal.clone());
         }
@@ -102,7 +95,6 @@ impl PanicMessage {
     }
 }
 
-/// Whether a scenario entered a declared step before it panicked.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(from = "Option<RecordedStep>", into = "Option<RecordedStep>")]
 pub enum PanicStep {
@@ -137,7 +129,6 @@ impl Display for PanicStep {
     }
 }
 
-/// The progress of a scenario when it panicked, what the panic said, and where it happened.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct Panic<Position = SourcePosition> {
     pub step: PanicStep,
@@ -146,7 +137,6 @@ pub struct Panic<Position = SourcePosition> {
 }
 
 impl<Position> Panic<Position> {
-    /// The same panic with each saved position replaced by what `map` makes of it.
     pub fn map_position<Next>(self, map: impl FnMut(Position) -> Next) -> Panic<Next> {
         Panic {
             step: self.step,
@@ -156,20 +146,17 @@ impl<Position> Panic<Position> {
     }
 }
 
-/// Why text cannot be an expected-failure reason.
 #[derive(Clone, Debug, Eq, Error, PartialEq)]
 #[error("An expected-failure reason cannot be blank, got {value:?}")]
 pub struct BlankExpectedFailureReason {
     pub value: String,
 }
 
-/// A non-blank, trimmed explanation for why a comparison is marked to fail.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(try_from = "String")]
 pub struct ExpectedFailureReason(String);
 
 impl ExpectedFailureReason {
-    /// The trimmed explanation text.
     #[must_use]
     pub fn as_str(&self) -> &str {
         &self.0
@@ -197,7 +184,6 @@ impl Display for ExpectedFailureReason {
     }
 }
 
-/// A comparison marked `.failing()` in `Then` that mismatched as expected.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct ExpectedFailure<Position = SourcePosition> {
     #[serde(default)]
@@ -209,7 +195,6 @@ pub struct ExpectedFailure<Position = SourcePosition> {
 }
 
 impl<Position> ExpectedFailure<Position> {
-    /// The same expected failure with each saved position replaced by what `map` makes of it.
     pub fn map_position<Next>(self, map: impl FnMut(Position) -> Next) -> ExpectedFailure<Next> {
         ExpectedFailure {
             step: self.step,
@@ -220,7 +205,6 @@ impl<Position> ExpectedFailure<Position> {
     }
 }
 
-/// A comparison marked `.failing()` in `Then` that passed instead of failing.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct UnexpectedPass<Position = SourcePosition> {
     #[serde(default)]
@@ -232,7 +216,6 @@ pub struct UnexpectedPass<Position = SourcePosition> {
 }
 
 impl<Position> UnexpectedPass<Position> {
-    /// The same unexpected pass with each saved position replaced by what `map` makes of it.
     pub fn map_position<Next>(self, map: impl FnMut(Position) -> Next) -> UnexpectedPass<Next> {
         UnexpectedPass {
             step: self.step,
@@ -243,7 +226,6 @@ impl<Position> UnexpectedPass<Position> {
     }
 }
 
-/// The typed unwind payload when a `.failing()` comparison in `Then` passes and the case finishes.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct UnexpectedPassFailure<Position = SourcePosition> {
     pub case: ScenarioCase<String>,
@@ -267,7 +249,6 @@ impl<Position: Display> Display for UnexpectedPassFailure<Position> {
     }
 }
 
-/// The steps a native runner observed before it lost step-level evidence.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum ScenarioProgress {
@@ -277,15 +258,12 @@ pub enum ScenarioProgress {
     AllStepsPassed,
 }
 
-/// A native comparison that failed, was refused, or reported an unconfirmed mark.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum NativeAssertion<Position> {
     Mismatch {
         comparison: ExpectationFailure,
         position: Position,
-        /// The step line that called a helper holding the comparison; a report saved before
-        /// native assertions carried one records none.
         #[serde(default = "StepCallSite::not_recorded")]
         call_site: StepCallSite<Position>,
     },
@@ -306,7 +284,6 @@ pub enum NativeAssertion<Position> {
     },
 }
 
-/// What a native marked assertion reported before the runner confirmed its case outcome.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum NativeMark {
@@ -315,7 +292,6 @@ pub enum NativeMark {
 }
 
 impl<Position> NativeAssertion<Position> {
-    /// The assertion with its original source evidence mapped to a report position.
     pub fn map_position<Next>(
         self,
         mut map: impl FnMut(Position) -> Next,
@@ -358,7 +334,6 @@ impl<Position> NativeAssertion<Position> {
     }
 }
 
-/// A native test failed without producing a recorded Rust panic.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(
     tag = "kind",
@@ -412,7 +387,6 @@ impl<Position> NativeFailure<Position> {
     }
 }
 
-/// How one attempt of a generated native test finished.
 #[derive(
     Clone, Debug, Deserialize, Eq, PartialEq, Serialize, strum::Display, strum::IntoStaticStr,
 )]
@@ -431,7 +405,6 @@ pub enum AttemptOutcome<Position = SourcePosition> {
 }
 
 impl<Position> AttemptOutcome<Position> {
-    /// The same outcome with each saved position replaced by what `map` makes of it.
     pub fn map_position<Next>(self, map: impl FnMut(Position) -> Next) -> AttemptOutcome<Next> {
         match self {
             Self::Passed => AttemptOutcome::Passed,
@@ -450,7 +423,6 @@ impl<Position> AttemptOutcome<Position> {
     }
 }
 
-/// One finished attempt of a native test, as saved in the run's result directory.
 #[derive(Clone, Debug, Deserialize, Serialize)]
 pub struct ScenarioRecord<Text = &'static str, Position = SourcePosition> {
     pub case: ScenarioCase<Text>,
@@ -461,7 +433,6 @@ pub struct ScenarioRecord<Text = &'static str, Position = SourcePosition> {
     pub completed_at: Timestamp,
 }
 
-/// The attempt number recorded by the runner, or the evidence available without one.
 #[derive(Clone, Debug, Default, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AttemptNumber {
@@ -473,19 +444,9 @@ pub enum AttemptNumber {
     InvalidNextest {
         value: OsString,
     },
-    Go {
-        number: NonZeroUsize,
-    },
-    Gleam {
-        number: NonZeroUsize,
-    },
-    Odin {
-        number: NonZeroUsize,
-    },
 }
 
 impl<Text, Position> ScenarioRecord<Text, Position> {
-    /// The same attempt with each saved panic position replaced by what `map` makes of it.
     pub fn map_position<Next>(
         self,
         map: impl FnMut(Position) -> Next,
@@ -500,27 +461,22 @@ impl<Text, Position> ScenarioRecord<Text, Position> {
     }
 }
 
-/// The step a running scenario is in, moved forward by the generated test.
 #[doc(hidden)]
 pub struct StepTracker {
     source: ScenarioSource,
     failing_comparison: RefCell<Option<RecordedFailingComparison>>,
 }
 
-/// Advances Then steps for the generated test and lends each one its check.
 #[doc(hidden)]
 pub struct ThenStepTracker<'run> {
     check: ThenCheck<'run>,
 }
 
-/// Starts expectations in a Then step. Pass it by reference to helpers that use `.failing()`.
 pub struct ThenCheck<'run> {
     run: &'run StepTracker,
     step: Cell<ThenStep>,
 }
 
-// Only the generated tracker advances the step. Assertions publish a complete
-// comparison in one write, with all user code outside the slot borrow.
 impl RefUnwindSafe for ThenCheck<'_> {}
 
 #[derive(Clone, Copy)]
@@ -543,13 +499,11 @@ impl RecordedFailingComparison {
     }
 }
 
-/// The source file containing a generated scenario's steps.
 #[derive(Clone, Copy, Debug)]
 pub struct ScenarioSource {
     pub file: &'static str,
 }
 
-/// The inclusive source lines of a step block's opening and closing braces.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct StepLines {
     pub first: u32,
@@ -566,12 +520,10 @@ pub(crate) enum StepProgress {
 }
 
 impl StepTracker {
-    /// Marks the start of the next step's statements.
     pub fn enter(&self, step: RecordedStep, lines: StepLines) {
         set_active_step(step, lines);
     }
 
-    /// Marks the start of Then and gives the generated test its phase tracker.
     #[must_use]
     pub fn enter_then(&self, lines: StepLines) -> ThenStepTracker<'_> {
         let position = RecordedStepPosition::Primary;
@@ -586,7 +538,6 @@ impl StepTracker {
 }
 
 impl ThenStepTracker<'_> {
-    /// Marks the start of an And or But after Then.
     pub fn enter_additional(
         &self,
         ordinal: NonZeroUsize,
@@ -598,7 +549,6 @@ impl ThenStepTracker<'_> {
         self.check.step.set(ThenStep { position, lines });
     }
 
-    /// The check the generated test binds for the current step.
     #[must_use]
     pub const fn check(&self) -> &ThenCheck<'_> {
         &self.check
@@ -643,25 +593,15 @@ impl ThenCheck<'_> {
     }
 }
 
-/// The environment variable that names the directory a run saves its attempts in.
 #[doc(hidden)]
 pub const RECORD_DIRECTORY_VARIABLE: &str = "GIVEN_WHEN_THEN_RECORD_DIR";
 
-/// The recording opt-in that lets the nextest wrapper use native attempt numbers.
 #[doc(hidden)]
 pub const RECORD_NEXTEST_ATTEMPT_VARIABLE: &str = "GIVEN_WHEN_THEN_RECORD_NEXTEST_ATTEMPT";
 
 #[doc(hidden)]
 pub const RECORD_NEXTEST_ATTEMPT_MARKER: &str = "1";
 
-/// Runs a scenario's statements as the body of its native test and records the attempt
-/// when [`RECORD_DIRECTORY_VARIABLE`] names the run's result directory.
-///
-/// A panic in the statements is recorded with the step it happened in and then
-/// continues to the test harness.
-///
-/// # Errors
-/// Returns a refusal naming the attempt if its result cannot be saved.
 #[doc(hidden)]
 pub fn run_scenario(
     case: ScenarioCase,
@@ -719,7 +659,6 @@ fn run_scenario_in(
     }
 }
 
-/// A native test finished but its result could not be saved.
 #[doc(hidden)]
 #[derive(Debug, Error)]
 #[error("Cannot save the scenario attempt {record:?}: {source}")]
@@ -729,7 +668,6 @@ pub struct ScenarioRecordRefusal {
     source: Box<JsonFileFailure>,
 }
 
-/// An attempt whose result is captured when the runner requests recording.
 struct ScenarioRecording {
     case: ScenarioCase,
     destination: Option<RecordDestination>,
@@ -742,7 +680,6 @@ struct RecordDestination {
 }
 
 impl ScenarioRecording {
-    /// Uses the run's output directory, when [`RECORD_DIRECTORY_VARIABLE`] is set.
     fn from_environment(case: ScenarioCase) -> Self {
         Self::new(
             case,
@@ -760,10 +697,6 @@ impl ScenarioRecording {
         Self { case, destination }
     }
 
-    /// Publishes the completed attempt as a JSON file.
-    ///
-    /// # Errors
-    /// Returns a refusal naming the case and path if writing the result fails.
     fn finish(self, outcome: AttemptOutcome) -> Result<(), ScenarioRecordRefusal> {
         let Some(destination) = self.destination else {
             return Ok(());

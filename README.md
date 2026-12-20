@@ -82,21 +82,25 @@ Each scenario expands into native Rust `#[test]` functions under its module path
 ## Install
 
 Add `given-when-then` as a dev-dependency, then install `cargo-given-when-then`
-once to build the standalone HTML and JSON reports.
+and `given-when-then-report` (which provides the `gwt-report` binary) once to
+build the standalone HTML and JSON reports.
 
 ```sh
 cargo add --dev given-when-then
-cargo install --locked cargo-given-when-then
+cargo install --locked cargo-given-when-then given-when-then-report
 cargo given-when-then test
 ```
 
 Use `cargo given-when-then nextest` if `cargo-nextest` is installed to attach
 per-attempt captured stdout and stderr via JUnit XML.
 
-The library and the Cargo subcommand ship as separate crates so your project's
-`cargo test` builds do not compile the CLI, HTML template engine, syntax
-highlighter, or JUnit parser. You can run scenarios with plain `cargo test` or
-`cargo nextest run` without installing the runner.
+The library, the Cargo runner, and the report renderer ship as separate crates
+so your project's `cargo test` builds do not compile the CLI, HTML template
+engine, syntax highlighter, or JUnit parser. You can run scenarios with plain
+`cargo test` or `cargo nextest run` without installing the runner or
+`gwt-report`. `given-when-then-macros` and `given-when-then-names` are internal
+support crates used by `given-when-then`; do not add them directly to your
+`Cargo.toml`.
 
 ## HTML report
 
@@ -142,11 +146,11 @@ Also see the [RPG potion failure screenshot](assets/rpg-healing-failure.png),
   rows feed both the compiled tests and the scenario catalog, so the code and
   the HTML report read the same values.
 - **Every outcome stays distinct in the report.** A `.failing()` check that
-  mismatches records the case as **Not yet proven**; once the code is fixed and
+  mismatches marks the case as **Not yet proven**; once the code is fixed and
   the check starts matching, the run fails as an **Unexpected pass** so you
   remove `.failing()`. Ignored scenarios, `todo` scenarios, filtered-out cases
   (**Not run**), and interrupted runs (**Incomplete**) each keep their own state.
-- **Failures keep both values and the failing step.** Every matcher records the
+- **Failures keep both values and the failing step.** Every matcher saves the
   expected value, the received value, and the step sentence where the mismatch
   happened, so the report names the exact failing step without rerunning under a
   debugger.
@@ -165,9 +169,13 @@ Also see the [RPG potion failure screenshot](assets/rpg-healing-failure.png),
 
 ## Versions
 
-Both crates are published on crates.io at version `0.3.1`:
+The crates published from this repository are at version `0.3.1`:
 [given-when-then](https://crates.io/crates/given-when-then) and
 [cargo-given-when-then](https://crates.io/crates/cargo-given-when-then).
+HTML rendering, run comparison, and settings validation live in
+[given-when-then-report](https://github.com/CheckPickerUpper/given-when-then-report)
+(`gwt-report`). `given-when-then-macros` and `given-when-then-names` are
+internal support crates.
 
 ## License
 

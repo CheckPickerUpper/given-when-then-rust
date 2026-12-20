@@ -1,9 +1,7 @@
-//! The libtest argument rules needed to tell which tests the harness will run.
-
 use getopts::{Matches, Options};
-use given_when_then_report::{Exclusion, IgnoredTests, LibtestRunKind};
 
 use crate::run_refusal::RunRefusal;
+use crate::test_selection::{Exclusion, IgnoredTests, LibtestRunKind};
 
 const BENCH: &str = "bench";
 const HELP: &str = "help";
@@ -80,8 +78,6 @@ impl LibtestOption {
     }
 }
 
-// libtest's getopts grammar from Rust's library/test/src/cli.rs. Keep value-taking
-// options even when they do not change selection: their values can look like switches.
 const LIBTEST_OPTIONS: &[LibtestOption] = &[
     LibtestOption::long(BENCH, OptionValue::Flag).with_selection(SelectionEffect::Retain),
     LibtestOption::long("color", OptionValue::Repeatable),
@@ -168,7 +164,6 @@ pub(crate) fn parse_libtest_arguments(
     })
 }
 
-/// Keeps native options that still apply after the original listing has selected its test names.
 pub(crate) fn libtest_arguments_without_test_names(
     arguments: &[String],
 ) -> Result<Vec<String>, RunRefusal> {
@@ -203,7 +198,6 @@ fn libtest_options(matches: &Matches, retain: impl Fn(SelectionEffect) -> bool) 
     kept.into_iter().map(|(_, argument)| argument).collect()
 }
 
-/// Selects exact native names, including names beginning with a hyphen.
 pub(crate) fn append_libtest_exact_names<'name>(
     arguments: &mut Vec<String>,
     names: impl IntoIterator<Item = &'name str>,

@@ -1,7 +1,4 @@
-//! The accepted nextest list arguments, with the settings a one-case rerun retains.
-
 use clap::{Arg, ArgAction, ArgMatches, Command};
-use given_when_then_report::NativeTest;
 
 use crate::cargo_test_arguments::{
     MANIFEST_PATH_OPTION, ManifestOptions, OptionValue, SHARED_RUNNER_OPTIONS, TestOption,
@@ -11,6 +8,7 @@ use crate::libtest_arguments::libtest_arguments_without_test_names;
 use crate::run_directory::RunDirectory;
 use crate::run_refusal::RunRefusal;
 use crate::runner_invocation::{CargoRunner, cargo_arguments, test_binary_arguments};
+use crate::test_selection::NativeTest;
 use crate::workspace_manifest::ReplayPaths;
 
 const ARCHIVE_FILE: &str = "archive-file";
@@ -71,7 +69,6 @@ pub(crate) struct SavedNextestArguments {
     pub(crate) archive: ArchiveExtraction,
 }
 
-/// The manifest selected by nextest's build options, or the working directory's manifest.
 pub(crate) fn nextest_manifest_options(
     arguments: &[String],
 ) -> Result<Option<ManifestOptions>, RunRefusal> {
@@ -110,8 +107,6 @@ pub(crate) fn retained_nextest_arguments(
     })
 }
 
-/// Replaces nextest's test name filters, filtersets, and partition with the exact tests that
-/// survived those selectors. A second filterset would be combined with the original ones by `or`.
 pub(crate) fn nextest_arguments_for_scenarios<'test>(
     arguments: &[String],
     tests: impl IntoIterator<Item = &'test NativeTest>,
@@ -150,7 +145,6 @@ fn nextest_options() -> impl Iterator<Item = &'static TestOption> {
     SHARED_RUNNER_OPTIONS.iter().chain(NEXTEST_OPTIONS)
 }
 
-/// Renders one filterset selecting only the given binary and name pairs.
 pub(crate) fn append_nextest_exact_tests<'test>(
     arguments: &mut Vec<String>,
     tests: impl IntoIterator<Item = &'test NativeTest>,
@@ -183,8 +177,6 @@ pub(crate) fn prepare_archive_extraction(run: &RunDirectory) -> Result<Vec<Strin
         directory: directory.clone(),
         source,
     })?;
-    // Nextest's temporary extraction ends when the listing process exits. Keep
-    // its binaries at the same path for catalog collection, sampling and execution.
     Ok(vec![
         format!("--extract-to={directory}"),
         "--extract-overwrite".to_owned(),

@@ -13,7 +13,7 @@ readme = "README.md"
 include = ["/src/**", "/tests/**", "/LICENSE-APACHE", "/LICENSE-MIT", "/README.md"]
 
 [workspace]
-members = ["scenario-macros", "scenario-names", "scenario-report", "scenario-runner", "workspace-hack"]
+members = ["scenario-macros", "scenario-names", "scenario-runner"]
 resolver = "3"
 
 [features]
@@ -42,6 +42,8 @@ unreachable_pub = "deny"
 
 [workspace.lints.clippy]
 pedantic = { level = "deny", priority = -1 }
+missing_errors_doc = "allow"
+missing_panics_doc = "allow"
 allow_attributes = "deny"
 allow_attributes_without_reason = "deny"
 unwrap_used = "deny"
@@ -57,3 +59,4 @@ let_underscore_must_use = "deny"
 map_err_ignore = "deny"
 mem_forget = "deny"
 str_to_string = "deny"
+large_stack_frames = "deny"

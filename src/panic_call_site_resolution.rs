@@ -1,5 +1,3 @@
-//! Resolves a panic's caller within the running scenario step.
-
 use std::path::Path;
 
 use backtrace::Backtrace;
@@ -9,7 +7,6 @@ use serde::{Deserialize, Serialize};
 use crate::panic_location::SourcePosition;
 use crate::scenario_run::{ScenarioSource, StepLines, StepProgress};
 
-/// Whether a panic was in the step's statements, called from them, or lacked a known caller.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum StepCallSite<Position = SourcePosition> {
@@ -19,7 +16,6 @@ pub enum StepCallSite<Position = SourcePosition> {
 }
 
 impl<Position> StepCallSite<Position> {
-    /// The same call site with any saved position replaced by what `map` makes of it.
     pub fn map_position<Next>(self, mut map: impl FnMut(Position) -> Next) -> StepCallSite<Next> {
         match self {
             Self::InStep => StepCallSite::InStep,
@@ -28,19 +24,15 @@ impl<Position> StepCallSite<Position> {
         }
     }
 
-    /// The call site of evidence whose runner records none, such as a report saved before
-    /// native assertions carried one.
     #[must_use]
     pub const fn not_recorded() -> Self {
         Self::NotFound(CallSiteNotFound::NotRecordedByRunner)
     }
 }
 
-/// Why no caller in the scenario's step is known.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "reason", rename_all = "snake_case")]
 pub enum CallSiteNotFound {
-    #[serde(alias = "native_go_evidence")]
     NotRecordedByRunner,
     StepNotEntered {
         scenario_file: Utf8PathBuf,
@@ -53,13 +45,11 @@ pub enum CallSiteNotFound {
     },
 }
 
-/// One physical stack frame, with every resolved symbol in innermost-first order.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct CapturedFrame {
     pub symbols: Vec<CapturedSymbol>,
 }
 
-/// The source facts the backtrace library reported for one symbol.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct CapturedSymbol {
     pub file: FrameFact<FrameFile>,
@@ -67,7 +57,6 @@ pub struct CapturedSymbol {
     pub column: FrameFact<u32>,
 }
 
-/// A source fact reported by a backtrace symbol, or absent from that symbol's metadata.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FrameFact<Value> {
@@ -84,8 +73,6 @@ impl<Value> From<Option<Value>> for FrameFact<Value> {
     }
 }
 
-/// A native source filename, retaining OS-string bytes when it cannot be represented as UTF-8.
-/// `NonUtf8` keeps [`std::ffi::OsStr::as_encoded_bytes`] and a lossy display string.
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum FrameFile {

@@ -1,19 +1,16 @@
-//! The test binaries `cargo test --no-run` builds and the selection libtest lists for each.
-
 use std::collections::BTreeSet;
 use std::process::Command;
 
 use camino::Utf8Path;
 use cargo_metadata::{Message, Metadata, TargetKind};
-use given_when_then_report::{LibtestListings, NativeTest, TestSelection, catalog_tests};
 use nextest_metadata::{RustBinaryId, RustTestBinaryKind};
 
-use crate::cargo_test_arguments::cargo_test_selection;
+use crate::cargo_test_arguments::{CargoTestSelectionInput, cargo_test_selection};
 use crate::libtest_arguments::LibtestSelection;
 use crate::run_refusal::{RunRefusal, captured_output, command_line};
-use crate::runner_invocation::{ListedBinary, cargo};
+use crate::runner_invocation::{CargoTool, ListedBinary};
+use crate::test_selection::{LibtestListings, NativeTest, TestSelection, catalog_tests};
 
-/// Whether the listing also needs the tests eligible after removing name filters.
 #[derive(Clone, Copy)]
 pub(crate) enum CargoListingPurpose {
     Selection,
@@ -25,14 +22,18 @@ pub(crate) struct CargoTestListing {
     pub(crate) eligible_tests: BTreeSet<NativeTest>,
 }
 
-/// Builds the test binaries and lists each one's tests with the run's test binary arguments.
+pub(crate) struct CargoListingRequest<'run> {
+    pub(crate) cargo_tool: &'run CargoTool,
+    pub(crate) metadata: &'run Metadata,
+    pub(crate) cargo_arguments: &'run [String],
+    pub(crate) test_binary_arguments: &'run [String],
+    pub(crate) purpose: CargoListingPurpose,
+}
+
 pub(crate) fn list_cargo_test_binaries(
-    metadata: &Metadata,
-    cargo_arguments: &[String],
-    test_binary_arguments: &[String],
-    purpose: CargoListingPurpose,
+    request: &CargoListingRequest<'_>,
 ) -> Result<CargoTestListing, RunRefusal> {
-    let mut build = cargo();
+    let mut build = request.cargo_tool.command();
     build
         .args([
             "test",
@@ -40,7 +41,7 @@ pub(crate) fn list_cargo_test_binaries(
             "--message-format",
             "json-render-diagnostics",
         ])
-        .args(cargo_arguments);
+        .args(request.cargo_arguments);
     let messages = captured_output(&mut build)?;
     let mut parsed_arguments = None;
     let mut binaries = Vec::new();
@@ -58,12 +59,13 @@ pub(crate) fn list_cargo_test_binaries(
         };
         let native = match &parsed_arguments {
             Some(native) => native,
-            None => parsed_arguments.insert(cargo_test_selection(
-                cargo_arguments,
-                test_binary_arguments,
-            )?),
+            None => parsed_arguments.insert(cargo_test_selection(CargoTestSelectionInput {
+                cargo: request.cargo_arguments,
+                test_binary: request.test_binary_arguments,
+            })?),
         };
-        let package = metadata
+        let package = request
+            .metadata
             .packages
             .iter()
             .find(|package| package.id == artifact.package_id)
@@ -88,7 +90,14 @@ pub(crate) fn list_cargo_test_binaries(
             selection,
             catalog_tests,
             eligible_names,
-        } = libtest_selection(&path, &cwd, native, purpose)?;
+        } = libtest_selection(
+            BinaryTarget {
+                path: &path,
+                cwd: &cwd,
+            },
+            native,
+            request.purpose,
+        )?;
         eligible_tests.extend(eligible_names.into_iter().map(|name| NativeTest {
             binary: id.clone(),
             name,
@@ -107,39 +116,43 @@ pub(crate) fn list_cargo_test_binaries(
     })
 }
 
-/// The kind nextest names a test binary by: a library for every library crate type,
-/// otherwise Cargo's own name for the target kind.
 fn binary_kind(kind: &TargetKind) -> RustTestBinaryKind {
-    let library = matches!(
-        kind,
+    match kind {
         TargetKind::Lib
-            | TargetKind::RLib
-            | TargetKind::DyLib
-            | TargetKind::CDyLib
-            | TargetKind::StaticLib
-    );
-    if library {
-        RustTestBinaryKind::LIB
-    } else if matches!(kind, TargetKind::ProcMacro) {
-        RustTestBinaryKind::PROC_MACRO
-    } else {
-        RustTestBinaryKind::new(kind.to_string())
+        | TargetKind::RLib
+        | TargetKind::DyLib
+        | TargetKind::CDyLib
+        | TargetKind::StaticLib => RustTestBinaryKind::LIB,
+        TargetKind::ProcMacro => RustTestBinaryKind::PROC_MACRO,
+        TargetKind::Bench
+        | TargetKind::Bin
+        | TargetKind::CustomBuild
+        | TargetKind::Example
+        | TargetKind::Test
+        | TargetKind::Unknown(_)
+        | _ => RustTestBinaryKind::new(kind.to_string()),
     }
 }
 
-/// The binary's selection for the run's test binary arguments, and its catalog tests.
 struct LibtestListing {
     selection: TestSelection,
     catalog_tests: Vec<String>,
     eligible_names: Vec<String>,
 }
 
+#[derive(Clone, Copy)]
+struct BinaryTarget<'binary> {
+    path: &'binary Utf8Path,
+    cwd: &'binary Utf8Path,
+}
+
 fn libtest_selection(
-    binary: &Utf8Path,
-    cwd: &Utf8Path,
+    target: BinaryTarget<'_>,
     native: &LibtestSelection,
     purpose: CargoListingPurpose,
 ) -> Result<LibtestListing, RunRefusal> {
+    let binary = target.path;
+    let cwd = target.cwd;
     let list = |arguments: &[&str]| {
         let mut command = Command::new(binary);
         command.current_dir(cwd).arg("--list").args(arguments);

@@ -1,15 +1,14 @@
-//! The input readings on either side of the native test process.
-
 use camino::Utf8Path;
-use given_when_then_report::{
-    BinaryDigest, BinaryEvidence, BinaryReadFailure, CargoTargetExecution, CargoTargetExecutions,
-    CargoTargetOutcome, RunnerExit, SourceProvenance, compare_run_readings,
-};
 
 use crate::binary_digest::read_binary_digest;
-use crate::catalog_tests::CatalogedBinary;
+use crate::catalog_tests::{BinaryEvidence, CatalogedBinary};
+use crate::run_input_wire::{
+    ArtifactDigest, ArtifactReadFailure, RunReadings, RunnerExit, SourceProvenance,
+    compare_run_readings,
+};
 use crate::run_refusal::{CommandRefusal, command_line, runner_exit};
 use crate::runner_invocation::{RunnerExecution, ScopedCargoCommand};
+use crate::rust_metadata::{CargoTargetExecution, CargoTargetExecutions, CargoTargetOutcome};
 use crate::source_revision::{CheckoutReadings, read_checkout};
 
 pub(crate) struct ObservedRun {
@@ -22,7 +21,7 @@ pub(crate) struct ObservedRun {
 
 pub(crate) struct ObservedBinary {
     pub(crate) evidence: BinaryEvidence,
-    pub(crate) digest: BinaryDigest,
+    pub(crate) digest: ArtifactDigest,
 }
 
 struct Readings<Binary> {
@@ -32,10 +31,9 @@ struct Readings<Binary> {
 
 struct StartingBinary {
     binary: CatalogedBinary,
-    sha256: Result<String, BinaryReadFailure>,
+    sha256: Result<String, ArtifactReadFailure>,
 }
 
-/// Reads the same inputs before and after executing the native tests.
 pub(crate) fn run_with_provenance(
     tests: RunnerExecution,
     workspace_root: &Utf8Path,
@@ -53,10 +51,13 @@ pub(crate) fn run_with_provenance(
     let after = read_inputs(workspace_root, before.binaries, |start| {
         let CatalogedBinary { path, evidence } = start.binary;
         let end = read_binary_digest(&path);
-        let digest = BinaryDigest {
+        let digest = ArtifactDigest {
             id: evidence.id.clone(),
             path,
-            sha256: compare_run_readings(start.sha256, end),
+            sha256: compare_run_readings(RunReadings {
+                start: start.sha256,
+                end,
+            }),
         };
         ObservedBinary { evidence, digest }
     });
@@ -65,8 +66,14 @@ pub(crate) fn run_with_provenance(
         arguments,
         cargo_targets,
         source: SourceProvenance {
-            commit: compare_run_readings(before.source.commit, after.source.commit),
-            worktree: compare_run_readings(before.source.worktree, after.source.worktree),
+            commit: compare_run_readings(RunReadings {
+                start: before.source.commit,
+                end: after.source.commit,
+            }),
+            worktree: compare_run_readings(RunReadings {
+                start: before.source.worktree,
+                end: after.source.worktree,
+            }),
         },
         binaries: after.binaries,
     })
@@ -148,7 +155,7 @@ fn aggregate_cargo_exits(targets: &[CargoTargetExecution]) -> RunnerExit {
                 },
             )
             | (RunnerExit::Code { code: 0 }, CargoTargetOutcome::Exited { exit }) => {
-                aggregate = exit.clone();
+                aggregate = *exit;
             }
             (RunnerExit::Code { code: 0 }, CargoTargetOutcome::CouldNotStart { .. }) => {
                 aggregate = RunnerExit::Code { code: 2 };

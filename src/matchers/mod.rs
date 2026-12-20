@@ -1,5 +1,3 @@
-//! The comparison and description contracts for custom matchers.
-
 mod approx;
 mod be_boolean;
 mod be_empty;
@@ -32,9 +30,8 @@ pub use be_empty::{CollectionItems, Emptiness, TextBytes};
 pub use be_in_range::RangeInteger;
 pub use contain::Contains;
 pub use have_length::CollectionLength;
-pub use identity::{CustomMatcherId, GoMatcherId, LuauMatcherId, MatcherId, MatcherKind};
+pub use identity::{CustomMatcherId, MatcherId, MatcherKind};
 
-/// The documentation shown in the report's matcher reference.
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub struct MatcherDescription<Text = &'static str, Identity = Text> {
     pub id: Identity,
@@ -44,7 +41,6 @@ pub struct MatcherDescription<Text = &'static str, Identity = Text> {
 }
 
 impl MatcherDescription<String, CustomMatcherId> {
-    /// Gives an explicitly declared custom matcher its catalog identity.
     #[must_use]
     pub fn into_catalog(self) -> MatcherDescription<String, MatcherId> {
         self.map_id(MatcherId::from)
@@ -76,62 +72,17 @@ impl<Identity> MatcherDescription<&str, Identity> {
     }
 }
 
-/// Describes a matcher from its type alone so a feature module can declare it with
-/// `matcher!(Type);` inside [`crate::feature`].
 pub trait DescribeMatcher {
     const DESCRIPTION: MatcherDescription;
 }
 
-/// A typed comparison used by [`crate::Expectation::to`].
-///
-/// Keep reusable matchers in your test support module and declare each type in
-/// a `#[feature]` module to include its description in the report.
-///
-/// ```text
-/// use std::convert::Infallible;
-/// use given_when_then::{
-///     CompareValues, Comparison, DescribeMatcher, Matcher, MatcherDescription, expect,
-/// };
-///
-/// #[derive(Debug)]
-/// struct Shift { start: u8, end: u8 }
-/// struct HaveAdjacentShifts;
-///
-/// impl DescribeMatcher for HaveAdjacentShifts {
-///     const DESCRIPTION: MatcherDescription = MatcherDescription {
-///         id: "on_call.have_adjacent_shifts",
-///         name: "Have adjacent shifts",
-///         explanation: "Checks that each shift starts when the previous one ends.",
-///         example: "expect(shifts.as_slice()).to(HaveAdjacentShifts);",
-///     };
-/// }
-///
-/// impl<'schedule> Matcher<&'schedule [Shift]> for HaveAdjacentShifts {
-///     type Evidence = CompareValues<&'static str, &'schedule [Shift]>;
-///     type Refusal = Infallible;
-///
-///     fn compare(self, shifts: &'schedule [Shift]) -> Comparison<Self::Evidence, Self::Refusal> {
-///         let adjacent = shifts.iter().zip(shifts.iter().skip(1))
-///             .all(|(before, after)| before.end == after.start);
-///         Comparison::from_match(adjacent, CompareValues {
-///             expected: "each shift starts when the previous one ends",
-///             received: shifts,
-///         })
-///     }
-/// }
-///
-/// let shifts = [Shift { start: 9, end: 12 }, Shift { start: 12, end: 16 }];
-/// expect(shifts.as_slice()).to(HaveAdjacentShifts);
-/// ```
 pub trait Matcher<Received>: DescribeMatcher {
     type Evidence: ComparisonEvidence;
     type Refusal: std::error::Error;
 
-    /// Compares once and retains the typed evidence for either possible assertion polarity.
     fn compare(self, received: Received) -> Comparison<Self::Evidence, Self::Refusal>;
 }
 
-/// The result of comparing the operands, before applying `.not()` or `.failing()`.
 pub enum Comparison<Evidence, Refusal = Infallible> {
     Matched(Evidence),
     Mismatched(Evidence),
@@ -139,7 +90,6 @@ pub enum Comparison<Evidence, Refusal = Infallible> {
 }
 
 impl<Evidence, Refusal> Comparison<Evidence, Refusal> {
-    /// Retains the evidence for a comparison whose predicate gives a boolean.
     #[must_use]
     pub fn from_match(matched: bool, evidence: Evidence) -> Self {
         if matched {
@@ -149,14 +99,11 @@ impl<Evidence, Refusal> Comparison<Evidence, Refusal> {
     }
 }
 
-/// The expected and received facts to format when the report needs them.
-/// Ordinary passing assertions do not call these methods.
 pub trait ComparisonEvidence {
     fn expected(&self) -> String;
     fn received(&self) -> String;
 }
 
-/// Comparison operands rendered with pretty [`Debug`], as in `to_equal`.
 pub struct CompareValues<Expected, Received> {
     pub expected: Expected,
     pub received: Received,
@@ -213,7 +160,6 @@ const BUILT_INS: &[BuiltinMatcher] = &[
     json_subset::DEFINITION,
 ];
 
-/// The descriptions of the library's built-in matchers.
 pub fn builtin_matchers() -> impl Iterator<Item = MatcherDescription<String, MatcherId>> {
     BUILT_INS
         .iter()

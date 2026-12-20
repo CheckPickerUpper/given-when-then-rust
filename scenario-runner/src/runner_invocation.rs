@@ -1,8 +1,6 @@
-//! The test runner a run uses, with the arguments passed through to it.
-
 use std::borrow::Cow;
-use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::OsString;
+use std::collections::BTreeSet;
+use std::ffi::{OsStr, OsString};
 use std::process::Command;
 
 use camino::Utf8PathBuf;
@@ -10,45 +8,68 @@ use cargo_metadata::Metadata;
 use given_when_then::scenario_run::{
     RECORD_DIRECTORY_VARIABLE, RECORD_NEXTEST_ATTEMPT_MARKER, RECORD_NEXTEST_ATTEMPT_VARIABLE,
 };
-use given_when_then_report::{
-    CargoTargetExecutions, ManifestReplay, NativeTest, OutputGap, RerunTarget, RunOutputs,
-    RunScope, ScenarioFilters, TestRunner, TestSelection, read_junit_outputs,
-    select_scenario_tests,
-};
 use nextest_metadata::RustBinaryId;
 
 use crate::cargo_test_arguments::{
-    CargoBuildScope, ManifestOptions, cargo_arguments_without_test_name, cargo_manifest_options,
-    retained_cargo_arguments,
+    CargoBuildScope, ManifestOptions, cargo_manifest_options, retained_cargo_arguments,
 };
-use crate::cargo_test_listing::{CargoListingPurpose, list_cargo_test_binaries};
+use crate::cargo_test_listing::{
+    CargoListingPurpose, CargoListingRequest, list_cargo_test_binaries,
+};
 use crate::catalog_tests::CatalogedBinary;
-use crate::libtest_arguments::{append_libtest_exact_names, libtest_arguments_without_test_names};
+use crate::junit_output::{OutputGap, RunOutputs, read_junit_outputs};
 use crate::nextest_arguments::{
     ArchiveExtraction, nextest_arguments_for_scenarios, nextest_manifest_options,
     prepare_archive_extraction, retained_nextest_arguments,
 };
 use crate::nextest_listing::list_nextest_binaries;
 use crate::nextest_tool_config::{tool_config_arguments, write_nextest_tool_config};
-use crate::rerun_invocation::{cargo_target_arguments, rerun_arguments, verify_rerun_selection};
+use crate::rerun_invocation::{rerun_arguments, verify_rerun_selection};
 use crate::run_directory::RunDirectory;
+use crate::run_input_wire::AppliedFilters;
 use crate::run_refusal::RunRefusal;
+use crate::rust_metadata::ManifestReplay;
+use crate::saved_report_rerun::RerunTarget;
+use crate::scenario_execution::{
+    cargo_arguments_for_scenarios, cargo_target_executions, list_cargo_selection,
+    verify_scenario_tests,
+};
+use crate::scenario_filters::{ScenarioFilters, select_scenario_tests};
+use crate::test_selection::{NativeTest, TestSelection};
 use crate::workspace_manifest::rerun_paths;
 
-/// The native runner with its original arguments or a selected case to rerun.
+pub(crate) struct CargoTool {
+    executable: OsString,
+}
+
+impl CargoTool {
+    #[must_use]
+    pub(crate) fn new(executable: OsString) -> Self {
+        Self { executable }
+    }
+
+    #[must_use]
+    pub(crate) fn executable(&self) -> &OsStr {
+        self.executable.as_os_str()
+    }
+
+    #[must_use]
+    pub(crate) fn command(&self) -> Command {
+        Command::new(&self.executable)
+    }
+}
+
 pub(crate) struct RunnerInvocation {
     arguments: InvocationArguments,
     runner: Runner,
 }
 
-/// The runner arguments used to discover tests and catalogs before execution.
 pub(crate) struct RunnerCommands<'invocation> {
     invocation: &'invocation RunnerInvocation,
     arguments: Cow<'invocation, [String]>,
     archive_arguments: Vec<String>,
 }
 
-/// The verified commands to run after discovery.
 pub(crate) enum RunnerExecution {
     Single {
         command: Command,
@@ -88,17 +109,11 @@ pub(crate) enum CargoRunner {
     Nextest,
 }
 
-impl TryFrom<TestRunner> for CargoRunner {
-    type Error = RunRefusal;
-
-    fn try_from(runner: TestRunner) -> Result<Self, Self::Error> {
-        match runner {
-            TestRunner::CargoTest => Ok(Self::Test),
-            TestRunner::Nextest => Ok(Self::Nextest),
-            TestRunner::Go => Err(RunRefusal::GoRerun),
-            TestRunner::Lune => Err(RunRefusal::LuauRerun),
-            TestRunner::Gleam => Err(RunRefusal::GleamCargoRunner),
-            TestRunner::Odin => Err(RunRefusal::OdinCargoRunner),
+impl CargoRunner {
+    fn subcommand_arguments(self) -> &'static [&'static str] {
+        match self {
+            Self::Test => &["test"],
+            Self::Nextest => &["nextest", "run"],
         }
     }
 }
@@ -113,8 +128,6 @@ enum FailurePolicy {
     UserProvided,
 }
 
-/// A test binary the runner listed: where it is, where it runs, its selection, and
-/// the catalog tests it holds.
 pub(crate) struct ListedBinary {
     pub(crate) id: RustBinaryId,
     pub(crate) path: Utf8PathBuf,
@@ -195,21 +208,24 @@ impl RunnerInvocation {
         })
     }
 
-    fn cargo_runner(&self) -> CargoRunner {
+    #[must_use]
+    pub(crate) fn cargo_runner(&self) -> CargoRunner {
         match self.runner {
             Runner::Nextest => CargoRunner::Nextest,
             Runner::CargoTest { .. } => CargoRunner::Test,
         }
     }
 
-    pub(crate) fn test_runner(&self) -> TestRunner {
-        match self.cargo_runner() {
-            CargoRunner::Test => TestRunner::CargoTest,
-            CargoRunner::Nextest => TestRunner::Nextest,
+    #[must_use]
+    pub(crate) fn applied_filters(&self) -> Option<AppliedFilters> {
+        match &self.arguments {
+            InvocationArguments::Original { filters, .. } => {
+                filters.as_ref().map(ScenarioFilters::to_applied_filters)
+            }
+            InvocationArguments::Rerun { .. } => None,
         }
     }
 
-    /// Reads the explicit manifest and Cargo config options used to build the tests.
     pub(crate) fn manifest_options(&self) -> Result<Option<ManifestOptions>, RunRefusal> {
         let arguments = match &self.arguments {
             InvocationArguments::Original { arguments, .. } => cargo_arguments(arguments),
@@ -223,7 +239,6 @@ impl RunnerInvocation {
         }
     }
 
-    /// Renders the arguments for initial discovery.
     pub(crate) fn commands(&self, run: &RunDirectory) -> Result<RunnerCommands<'_>, RunRefusal> {
         let arguments = match &self.arguments {
             InvocationArguments::Original { arguments, .. } => Cow::Borrowed(arguments.as_slice()),
@@ -255,8 +270,6 @@ impl RunnerInvocation {
         })
     }
 
-    /// Prepares the run directory for the runner: nextest reads a tool config that writes its
-    /// JUnit report there.
     pub(crate) fn prepare(&self, run: &RunDirectory) -> Result<(), RunRefusal> {
         match self.runner {
             Runner::Nextest => write_nextest_tool_config(run),
@@ -264,7 +277,6 @@ impl RunnerInvocation {
         }
     }
 
-    /// What each test printed during the run, or why the run has none.
     pub(crate) fn outputs(&self, run: &RunDirectory) -> RunOutputs {
         match self.runner {
             Runner::Nextest => read_junit_outputs(&run.junit),
@@ -275,38 +287,21 @@ impl RunnerInvocation {
     }
 }
 
-pub(crate) fn invocation_scope(
-    invocation: &RunnerInvocation,
-    cargo_targets: Option<CargoTargetExecutions>,
-) -> RunScope {
-    match &invocation.arguments {
-        InvocationArguments::Original { filters, .. } => match filters {
-            Some(filters) => RunScope::Filtered {
-                filters: filters.clone(),
-                cargo_targets: cargo_targets.map(Box::new),
-            },
-            None => RunScope::Original,
-        },
-        InvocationArguments::Rerun { target, .. } => RunScope::Rerun {
-            target: target.clone(),
-        },
-    }
-}
-
 impl RunnerCommands<'_> {
     fn execution_arguments(&self) -> impl Iterator<Item = &String> {
         self.archive_arguments.iter().chain(self.arguments.iter())
     }
 
-    /// Builds the tests and lists every test binary with the run's selection.
     pub(crate) fn discover(
         &self,
+        cargo_tool: &CargoTool,
         metadata: &Metadata,
         run: &RunDirectory,
     ) -> Result<RunnerDiscovery, RunRefusal> {
         let discovery = match self.invocation.runner {
             Runner::Nextest => RunnerDiscovery {
                 binaries: list_nextest_binaries(
+                    cargo_tool,
                     self.execution_arguments(),
                     &run.nextest_tool_config,
                 )?,
@@ -320,12 +315,13 @@ impl RunnerCommands<'_> {
                     InvocationArguments::Original { filters: None, .. }
                     | InvocationArguments::Rerun { .. } => CargoListingPurpose::Selection,
                 };
-                let listing = list_cargo_test_binaries(
+                let listing = list_cargo_test_binaries(&CargoListingRequest {
+                    cargo_tool,
                     metadata,
-                    cargo_arguments(&self.arguments),
-                    test_binary_arguments(&self.arguments),
+                    cargo_arguments: cargo_arguments(&self.arguments),
+                    test_binary_arguments: test_binary_arguments(&self.arguments),
                     purpose,
-                )?;
+                })?;
                 RunnerDiscovery {
                     binaries: listing.binaries,
                     eligible_cargo_tests: listing.eligible_tests,
@@ -341,9 +337,9 @@ impl RunnerCommands<'_> {
         Ok(discovery)
     }
 
-    /// Renders the run command after confirming any domain selection against the native runner.
     pub(crate) fn into_execution(
         mut self,
+        cargo_tool: &CargoTool,
         metadata: &Metadata,
         run: &RunDirectory,
         binaries: &mut [CatalogedBinary],
@@ -355,7 +351,9 @@ impl RunnerCommands<'_> {
                 ..
             } => filters,
             InvocationArguments::Original { filters: None, .. }
-            | InvocationArguments::Rerun { .. } => return Ok(self.single_execution(run)),
+            | InvocationArguments::Rerun { .. } => {
+                return Ok(self.single_execution(cargo_tool, run));
+            }
         };
         let selected = select_scenario_tests(
             filters,
@@ -371,6 +369,7 @@ impl RunnerCommands<'_> {
             Runner::Nextest => {
                 let arguments = nextest_arguments_for_scenarios(&self.arguments, &selected)?;
                 let listed = list_nextest_binaries(
+                    cargo_tool,
                     self.archive_arguments.iter().chain(&arguments),
                     &run.nextest_tool_config,
                 )?;
@@ -383,93 +382,46 @@ impl RunnerCommands<'_> {
                     .iter()
                     .filter(|test| names.contains(test.name.as_str()));
                 if !unscoped_matches.eq(&selected) {
-                    return self
-                        .cargo_target_executions(metadata, run, filters, selected, binaries);
+                    return cargo_target_executions(
+                        &self, cargo_tool, metadata, run, filters, selected, binaries,
+                    );
                 }
                 let arguments = cargo_arguments_for_scenarios(
                     &self.arguments,
                     CargoBuildScope::Original,
                     names,
                 )?;
-                let listed = list_cargo_selection(metadata, &arguments)?;
+                let listed = list_cargo_selection(cargo_tool, metadata, &arguments)?;
                 verify_scenario_tests(filters, &arguments, selected, &listed)?;
                 self.arguments = Cow::Owned(arguments);
             }
         }
-        Ok(self.single_execution(run))
+        Ok(self.single_execution(cargo_tool, run))
     }
 
-    fn cargo_target_executions(
-        &self,
-        metadata: &Metadata,
-        run: &RunDirectory,
-        filters: &ScenarioFilters,
-        selected: BTreeSet<NativeTest>,
-        binaries: &[CatalogedBinary],
-    ) -> Result<RunnerExecution, RunRefusal> {
-        let mut targets = BTreeMap::<RustBinaryId, BTreeSet<NativeTest>>::new();
-        for test in selected {
-            targets.entry(test.binary.clone()).or_default().insert(test);
-        }
-        let original_binaries: BTreeMap<_, _> = binaries
-            .iter()
-            .map(|binary| (binary.evidence.id.as_str(), &binary.path))
-            .collect();
-        let mut commands = Vec::new();
-        for (binary, tests) in targets {
-            let arguments = cargo_arguments_for_scenarios(
-                &self.arguments,
-                CargoBuildScope::Target {
-                    package: binary.components().package_name,
-                    arguments: cargo_target_arguments(&binary)?,
-                },
-                tests.iter().map(|test| test.name.as_str()),
-            )?;
-            let listed = list_cargo_selection(metadata, &arguments).map_err(|source| {
-                RunRefusal::ScenarioCargoScope {
-                    binary: binary.clone(),
-                    arguments: self.arguments.to_vec(),
-                    source: Box::new(source),
-                }
-            })?;
-            verify_scenario_tests(filters, &arguments, tests, &listed)?;
-            for scoped in &listed {
-                if let Some(original) = original_binaries.get(scoped.id.as_str())
-                    && **original != scoped.path
-                {
-                    return Err(RunRefusal::ScenarioCargoBinaryChanged {
-                        binary: scoped.id.clone(),
-                        original: (*original).clone(),
-                        scoped: scoped.path.clone(),
-                    });
-                }
-            }
-            commands.push(ScopedCargoCommand {
-                binary,
-                command: self.run_command_with_arguments(run, &arguments),
-            });
-        }
-        Ok(RunnerExecution::CargoTargets {
-            commands,
-            original_arguments: self.arguments.to_vec(),
-        })
+    pub(crate) fn raw_arguments(&self) -> &[String] {
+        &self.arguments
     }
 
-    fn single_execution(self, run: &RunDirectory) -> RunnerExecution {
+    fn single_execution(self, cargo_tool: &CargoTool, run: &RunDirectory) -> RunnerExecution {
         RunnerExecution::Single {
-            command: self.run_command(run),
+            command: self.run_command(cargo_tool, run),
             arguments: self.arguments.into_owned(),
         }
     }
 
-    /// The command that runs the selected tests once, saving attempts in the run directory.
-    fn run_command(&self, run: &RunDirectory) -> Command {
-        self.run_command_with_arguments(run, &self.arguments)
+    fn run_command(&self, cargo_tool: &CargoTool, run: &RunDirectory) -> Command {
+        self.run_command_with_arguments(cargo_tool, run, &self.arguments)
     }
 
-    fn run_command_with_arguments(&self, run: &RunDirectory, arguments: &[String]) -> Command {
-        let mut command = cargo();
-        command.args(self.invocation.test_runner().command().iter().skip(1));
+    pub(crate) fn run_command_with_arguments(
+        &self,
+        cargo_tool: &CargoTool,
+        run: &RunDirectory,
+        arguments: &[String],
+    ) -> Command {
+        let mut command = cargo_tool.command();
+        command.args(self.invocation.cargo_runner().subcommand_arguments());
         match &self.invocation.runner {
             Runner::Nextest => {
                 command
@@ -497,92 +449,32 @@ impl RunnerCommands<'_> {
     }
 }
 
-fn list_cargo_selection(
-    metadata: &Metadata,
-    arguments: &[String],
-) -> Result<Vec<ListedBinary>, RunRefusal> {
-    Ok(list_cargo_test_binaries(
-        metadata,
-        cargo_arguments(arguments),
-        test_binary_arguments(arguments),
-        CargoListingPurpose::Selection,
-    )?
-    .binaries)
-}
-
-fn verify_scenario_tests(
-    filters: &ScenarioFilters,
-    arguments: &[String],
-    mut missing: BTreeSet<NativeTest>,
-    listed: &[ListedBinary],
-) -> Result<(), RunRefusal> {
-    let unexpected: Vec<_> = listed_native_tests(listed)
-        .filter(|test| !missing.remove(test))
-        .collect();
-    if !missing.is_empty() || !unexpected.is_empty() {
-        return Err(RunRefusal::ScenarioFilterMismatch {
-            filters: Box::new(filters.clone()),
-            missing: missing.into_iter().collect(),
-            unexpected,
-            arguments: arguments.to_vec(),
-        });
-    }
-    Ok(())
-}
-
-pub(crate) fn listed_native_tests(binaries: &[ListedBinary]) -> impl Iterator<Item = NativeTest> {
-    binaries.iter().flat_map(|binary| {
-        binary
-            .selection
-            .selected_test_names()
-            .map(|name| NativeTest {
-                binary: binary.id.clone(),
-                name: name.to_owned(),
-            })
-    })
-}
-
-fn cargo_arguments_for_scenarios<'name>(
-    arguments: &[String],
-    scope: CargoBuildScope<'_>,
-    names: impl IntoIterator<Item = &'name str>,
-) -> Result<Vec<String>, RunRefusal> {
-    let mut retained = cargo_arguments_without_test_name(cargo_arguments(arguments), scope)?;
-    retained.push("--".to_owned());
-    retained.extend(libtest_arguments_without_test_names(
-        test_binary_arguments(arguments),
-    )?);
-    append_libtest_exact_names(&mut retained, names);
-    Ok(retained)
-}
-
-/// The `cargo test` arguments before the first `--`, which are Cargo's.
 pub(crate) fn cargo_arguments(arguments: &[String]) -> &[String] {
-    arguments
-        .splitn(2, |argument| argument == "--")
-        .next()
-        .unwrap_or_default()
+    match arguments.splitn(2, |argument| argument == "--").next() {
+        Some(before) => before,
+        None => &[],
+    }
 }
 
-/// The `cargo test` arguments after the first `--`, which go to each test binary.
 pub(crate) fn test_binary_arguments(arguments: &[String]) -> &[String] {
-    arguments
-        .splitn(2, |argument| argument == "--")
-        .nth(1)
-        .unwrap_or_default()
-}
-
-/// The Cargo that started this subcommand, or the one on the path.
-pub(crate) fn cargo() -> Command {
-    Command::new(std::env::var_os("CARGO").unwrap_or_else(|| OsString::from("cargo")))
+    match arguments.splitn(2, |argument| argument == "--").nth(1) {
+        Some(after) => after,
+        None => &[],
+    }
 }
 
 #[cfg(test)]
 mod tests {
+    use std::ffi::OsString;
+
     use camino::Utf8PathBuf;
 
-    use super::RunnerInvocation;
+    use super::{CargoTool, RunnerInvocation};
     use crate::run_directory::RunDirectory;
+
+    fn test_cargo() -> CargoTool {
+        CargoTool::new(OsString::from("cargo"))
+    }
 
     fn run_directory() -> RunDirectory {
         RunDirectory {
@@ -592,18 +484,20 @@ mod tests {
             catalogs: Utf8PathBuf::from("run/catalogs"),
             junit: Utf8PathBuf::from("run/junit.xml"),
             nextest_tool_config: Utf8PathBuf::from("run/nextest-tool-config.toml"),
+            run_input: Utf8PathBuf::from("run/run-input.json"),
         }
     }
 
     #[test]
     fn nextest_runs_every_selected_test_after_a_failure() {
+        let cargo = test_cargo();
         let invocation =
             RunnerInvocation::nextest(vec!["--package".to_owned(), "checkout".to_owned()]);
         let run = run_directory();
         let commands = invocation
             .commands(&run)
             .expect("The original arguments are available");
-        let command = commands.run_command(&run);
+        let command = commands.run_command(&cargo, &run);
         assert_eq!(
             command
                 .get_args()
@@ -615,6 +509,7 @@ mod tests {
 
     #[test]
     fn cargo_test_runs_once_with_the_users_failure_policy() {
+        let cargo = test_cargo();
         for arguments in [
             vec!["--package", "checkout"],
             vec!["--no-fail-fast", "--package", "checkout"],
@@ -626,7 +521,7 @@ mod tests {
             let commands = invocation
                 .commands(&run)
                 .expect("The original arguments are available");
-            let command = commands.run_command(&run);
+            let command = commands.run_command(&cargo, &run);
             assert_eq!(
                 command
                     .get_args()

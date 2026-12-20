@@ -1,13 +1,8 @@
-//! A new directory for one run, named after the time it started, with its
-//! `attempts/` and `catalogs/` directories.
-
 use camino::{Utf8Path, Utf8PathBuf};
 use jiff::Timestamp;
 
 use crate::run_refusal::RunRefusal;
 
-/// The directories of one run, and where nextest writes the run's JUnit report and reads its
-/// tool config; the directory's name is the run's id.
 pub(crate) struct RunDirectory {
     pub(crate) id: String,
     pub(crate) root: Utf8PathBuf,
@@ -15,10 +10,10 @@ pub(crate) struct RunDirectory {
     pub(crate) catalogs: Utf8PathBuf,
     pub(crate) junit: Utf8PathBuf,
     pub(crate) nextest_tool_config: Utf8PathBuf,
+    pub(crate) run_input: Utf8PathBuf,
 }
 
 impl RunDirectory {
-    /// Creates a directory no earlier run used inside the report directory, and keeps it.
     pub(crate) fn create(
         report_directory: &Utf8Path,
         started_at: Timestamp,
@@ -37,6 +32,7 @@ impl RunDirectory {
             id,
             junit: root.join("junit.xml"),
             nextest_tool_config: root.join("nextest-tool-config.toml"),
+            run_input: root.join("run-input.json"),
             root,
             attempts,
             catalogs,
@@ -44,8 +40,7 @@ impl RunDirectory {
     }
 }
 
-/// Allocates a uniquely named directory that callers can keep after writing its report.
-pub(crate) fn temporary_report_directory(
+fn temporary_report_directory(
     report_directory: &Utf8Path,
     operation: &str,
     started_at: Timestamp,

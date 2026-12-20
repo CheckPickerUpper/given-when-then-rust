@@ -1,5 +1,3 @@
-//! Cargo's test arguments and the options nextest shares with it.
-
 use std::borrow::Cow;
 
 use camino::Utf8PathBuf;
@@ -49,11 +47,22 @@ enum ReplayPath {
     TargetDirectory,
 }
 
-/// Explicit manifest and the ordered Cargo config arguments used with it.
 pub(crate) struct ManifestOptions {
     pub(crate) path: Utf8PathBuf,
     pub(crate) config_values: Vec<String>,
     pub(crate) target_directories: Vec<String>,
+}
+
+#[derive(Clone, Copy)]
+struct OptionValueText<'text> {
+    flag: &'text str,
+    value: &'text str,
+}
+
+#[derive(Clone, Copy)]
+pub(crate) struct CargoTestSelectionInput<'arguments> {
+    pub(crate) cargo: &'arguments [String],
+    pub(crate) test_binary: &'arguments [String],
 }
 
 pub(crate) struct TestOption {
@@ -84,12 +93,12 @@ impl TestOption {
         self.id
     }
 
-    /// Checks whether a word could name the option. The runner's grammar decides what it means.
     pub(crate) fn may_be_supplied(&self, arguments: &[String]) -> bool {
         arguments.iter().any(|argument| {
-            let option = argument
-                .split_once('=')
-                .map_or(argument.as_str(), |(option, _)| option);
+            let option = match argument.split_once('=') {
+                Some((name, _)) => name,
+                None => argument.as_str(),
+            };
             if let Some(long) = option.strip_prefix("--") {
                 return match self.spelling {
                     OptionSpelling::Long | OptionSpelling::LongAndShort(_) => long == self.id,
@@ -202,12 +211,12 @@ impl TestOption {
         }
     }
 
-    fn argument_with_value(&self, word: &str, value: &str) -> String {
+    fn argument_with_value(&self, text: OptionValueText<'_>) -> String {
         let separator = match self.spelling {
             OptionSpelling::Long | OptionSpelling::LongAndShort(_) => "=",
             OptionSpelling::Short(_) => "",
         };
-        format!("{word}{separator}{value}")
+        format!("{}{separator}{}", text.flag, text.value)
     }
 
     pub(crate) fn append_arguments(&self, options: &ArgMatches, arguments: &mut Vec<String>) {
@@ -239,10 +248,11 @@ impl TestOption {
                 {
                     match occurrence.next() {
                         Some(value) => {
-                            arguments.push(self.argument_with_value(
-                                &word,
-                                &self.replay_value(value, index, replay),
-                            ));
+                            let replayed = self.replay_value(value, index, replay);
+                            arguments.push(self.argument_with_value(OptionValueText {
+                                flag: &word,
+                                value: &replayed,
+                            }));
                         }
                         None => arguments.push(word.clone()),
                     }
@@ -280,7 +290,6 @@ impl TestOption {
     }
 }
 
-/// Options with the same shape in the Cargo and nextest test commands.
 pub(crate) const SHARED_RUNNER_OPTIONS: &[TestOption] = &[
     TestOption::long("all", OptionValue::Flag).selects_cargo_packages(),
     TestOption::long("all-targets", OptionValue::Flag).retain_for_nextest(),
@@ -317,8 +326,6 @@ pub(crate) const SHARED_RUNNER_OPTIONS: &[TestOption] = &[
     },
 ];
 
-// Cargo options used to identify the workspace, interpret native selection, and retain
-// build settings for reruns.
 const CARGO_TEST_OPTIONS: &[TestOption] = &[
     TestOption::long("bench", OptionValue::Optional).selects_cargo_target(),
     TestOption::long("bin", OptionValue::Optional).selects_cargo_target(),
@@ -362,7 +369,6 @@ fn cargo_options() -> impl Iterator<Item = &'static TestOption> {
     SHARED_RUNNER_OPTIONS.iter().chain(CARGO_TEST_OPTIONS)
 }
 
-/// The manifest selected by Cargo's build options, or the working directory's manifest.
 pub(crate) fn cargo_manifest_options(
     arguments: &[String],
 ) -> Result<Option<ManifestOptions>, RunRefusal> {
@@ -405,7 +411,6 @@ pub(crate) fn retained_cargo_arguments(
     Ok(retained)
 }
 
-/// Keeps Cargo's options after TESTNAME has been applied by the original native listing.
 pub(crate) fn cargo_arguments_without_test_name(
     arguments: &[String],
     scope: CargoBuildScope<'_>,
@@ -443,7 +448,6 @@ pub(crate) enum CargoBuildScope<'target> {
 }
 
 impl CargoTestArguments {
-    /// Cargo passes TESTNAME to libtest ahead of the arguments after `--`.
     fn into_native_arguments(mut self, test_binary_arguments: &[String]) -> Vec<String> {
         self.options
             .remove_one::<String>(TEST_NAME)
@@ -453,11 +457,9 @@ impl CargoTestArguments {
     }
 }
 
-/// Projects Cargo's accepted arguments onto the native harness it will call.
 pub(crate) fn cargo_test_selection(
-    cargo_arguments: &[String],
-    test_binary_arguments: &[String],
+    input: CargoTestSelectionInput<'_>,
 ) -> Result<LibtestSelection, RunRefusal> {
-    let cargo = parse_cargo_test_arguments(cargo_arguments)?;
-    parse_libtest_arguments(&cargo.into_native_arguments(test_binary_arguments))
+    let cargo = parse_cargo_test_arguments(input.cargo)?;
+    parse_libtest_arguments(&cargo.into_native_arguments(input.test_binary))
 }
