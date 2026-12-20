@@ -13,7 +13,7 @@ readme = "README.md"
 include = ["/src/**", "/tests/**", "/LICENSE-APACHE", "/LICENSE-MIT", "/README.md"]
 
 [workspace]
-members = ["scenario-macros", "scenario-names", "scenario-runner"]
+members = ["scenario-macros", "scenario-names", "scenario-runner", "workspace-hack"]
 resolver = "3"
 
 [features]

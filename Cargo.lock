@@ -941,6 +941,19 @@ dependencies = [
 ]
 
 [[package]]
+name = "workspace-hack"
+version = "0.1.0"
+dependencies = [
+ "indexmap",
+ "memchr",
+ "proc-macro2",
+ "quote",
+ "serde_core",
+ "serde_json",
+ "syn 3.0.10",
+]
+
+[[package]]
 name = "zmij"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
