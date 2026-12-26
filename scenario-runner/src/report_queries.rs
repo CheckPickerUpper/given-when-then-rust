@@ -1,13 +1,12 @@
 use std::fmt;
 use std::num::NonZeroUsize;
 
-use given_when_then::scenario_run::ScenarioCase;
 use serde::{Deserialize, Serialize};
 
 use crate::report_wire::{
     AssertionFailure, AttemptFailure, AttemptOutput, AttemptResult, CaseAttempt, FlakyRejection,
-    InterruptedStepTrace, ReportAttemptSequence, ReportCase, ReportCaseOutcome, ReportCaseSet,
-    ReportExampleCase, ReportFeatureSection, ReportScenario, ReportScenarioBody,
+    InterruptedStepTrace, ReportAttemptSequence, ReportCase, ReportCaseAddress, ReportCaseOutcome,
+    ReportCaseSet, ReportExampleCase, ReportFeatureSection, ReportScenario, ReportScenarioBody,
     ReportScenarioCases, RunReport, WireScenarioSteps, WireStepRef,
 };
 
@@ -237,19 +236,19 @@ pub(crate) fn case_steps<'report>(
 }
 
 #[must_use]
-pub(crate) fn located_case_address(located: &LocatedCase<'_>) -> ScenarioCase<String> {
+pub(crate) fn located_case_address(located: &LocatedCase<'_>) -> ReportCaseAddress {
     match located.case {
         LocatedCaseKind::ToDo
         | LocatedCaseKind::Written {
             case: WrittenCase::Single { .. },
             ..
-        } => ScenarioCase::Single {
+        } => ReportCaseAddress::Single {
             behavior: located.place.scenario.behavior.clone(),
         },
         LocatedCaseKind::Written {
             case: WrittenCase::Example { example },
             ..
-        } => ScenarioCase::Example {
+        } => ReportCaseAddress::Example {
             behavior: located.place.scenario.behavior.clone(),
             key: example.key.clone(),
         },
@@ -443,7 +442,7 @@ pub(crate) fn report_run_result(report: &RunReport) -> RunResult {
 }
 
 #[must_use]
-pub(crate) fn report_incomplete_cases(report: &RunReport) -> Vec<(ScenarioCase<String>, &str)> {
+pub(crate) fn report_incomplete_cases(report: &RunReport) -> Vec<(ReportCaseAddress, &str)> {
     report_located_cases(report)
         .into_iter()
         .filter_map(|located| match located_case_status(&located) {

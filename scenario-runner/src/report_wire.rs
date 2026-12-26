@@ -1,15 +1,158 @@
+use std::fmt;
 use std::num::NonZeroUsize;
 
 use camino::Utf8PathBuf;
 use given_when_then::expectation::AssertionPolarity;
 use given_when_then_names::steps::{AdditionalStepLabel, StepPhase};
+use given_when_then_names::{Tag, is_lower_snake_case};
 use jiff::Timestamp;
 use serde::{Deserialize, Deserializer, Serialize};
 use serde_json::{Map, Value};
+use thiserror::Error;
 
 use crate::provenance_wire::{RunProvenance, RunnerExit};
 use crate::settings_file::ResolvedSettings;
 use crate::source_frame::{FramedPosition, SourcePosition};
+
+#[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(try_from = "String", into = "String")]
+pub(crate) struct ReportBehaviorId(String);
+
+impl ReportBehaviorId {
+    #[must_use]
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for ReportBehaviorId {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+#[derive(Debug, Error)]
+#[error(
+    "Invalid behavior ID {value:?}. Use a dotted lower snake case ID such as checkout.member_discount"
+)]
+pub(crate) struct ReportBehaviorIdRefusal {
+    pub(crate) value: String,
+}
+
+impl TryFrom<String> for ReportBehaviorId {
+    type Error = ReportBehaviorIdRefusal;
+
+    fn try_from(value: String) -> Result<Self, Self::Error> {
+        if !value.contains('.') || !value.split('.').all(is_lower_snake_case) {
+            return Err(ReportBehaviorIdRefusal { value });
+        }
+        Ok(Self(value))
+    }
+}
+
+impl From<ReportBehaviorId> for String {
+    fn from(id: ReportBehaviorId) -> Self {
+        id.0
+    }
+}
+
+#[derive(Clone, Debug, Deserialize, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(try_from = "String", into = "String")]
+pub(crate) struct ExampleKey(String);
+
+impl ExampleKey {
+    #[must_use]
+    pub(crate) fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+impl fmt::Display for ExampleKey {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str(&self.0)
+    }
+}
+
+#[derive(Debug, Error)]
+pub(crate) enum ExampleKeyRefusal {
+    #[error("Invalid example key: example key cannot be empty")]
+    Empty,
+    #[error("Invalid example key {key:?}: contains '/' at character {position}")]
+    ContainsSlash { key: String, position: usize },
+    #[error(
+        "Invalid example key {key:?}: contains whitespace {character:?} at character {position}"
+    )]
+    ContainsWhitespace {
+        key: String,
+        position: usize,
+        character: char,
+    },
+    #[error(
+        "Invalid example key {key:?}: contains control character {character:?} at character {position}"
+    )]
+    ContainsControlCharacter {
+        key: String,
+        position: usize,
+        character: char,
+    },
+}
+
+impl TryFrom<String> for ExampleKey {
+    type Error = ExampleKeyRefusal;
+
+    fn try_from(key: String) -> Result<Self, Self::Error> {
+        if key.is_empty() {
+            return Err(ExampleKeyRefusal::Empty);
+        }
+        for (position, character) in key.chars().enumerate() {
+            if character == '/' {
+                return Err(ExampleKeyRefusal::ContainsSlash { key, position });
+            }
+            if character.is_whitespace() || character == '\u{feff}' {
+                return Err(ExampleKeyRefusal::ContainsWhitespace {
+                    key,
+                    position,
+                    character,
+                });
+            }
+            if character.is_control() {
+                return Err(ExampleKeyRefusal::ContainsControlCharacter {
+                    key,
+                    position,
+                    character,
+                });
+            }
+        }
+        Ok(Self(key))
+    }
+}
+
+impl From<ExampleKey> for String {
+    fn from(key: ExampleKey) -> Self {
+        key.0
+    }
+}
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub(crate) enum ReportCaseAddress {
+    Single {
+        behavior: ReportBehaviorId,
+    },
+    Example {
+        behavior: ReportBehaviorId,
+        key: ExampleKey,
+    },
+}
+
+impl fmt::Display for ReportCaseAddress {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Single { behavior } => behavior.fmt(formatter),
+            Self::Example { behavior, key } => write!(formatter, "{behavior}/{key}"),
+        }
+    }
+}
 
 pub(crate) const REPORT_SCHEMA_VERSION: u32 = 1;
 
@@ -40,8 +183,6 @@ pub(crate) struct ReportRun {
     pub(crate) details: Vec<RunDetail>,
     #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
     pub(crate) notes: Vec<RunOutputBlock>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) empty_verdict: Option<String>,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -88,8 +229,6 @@ pub(crate) struct RunDetail {
 pub(crate) struct RunOutputBlock {
     pub(crate) label: String,
     pub(crate) text: String,
-    #[serde(default)]
-    pub(crate) ansi: bool,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -131,14 +270,12 @@ pub(crate) enum ReportFeatureSection {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct ReportScenario {
-    pub(crate) behavior: String,
+    pub(crate) behavior: ReportBehaviorId,
     pub(crate) sentence: String,
     #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
-    pub(crate) tags: Vec<String>,
+    pub(crate) tags: Vec<Tag>,
     #[serde(default, skip_serializing_if = "String::is_empty")]
     pub(crate) unit: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) position: Option<FramedPosition>,
     pub(crate) body: ReportScenarioBody,
 }
 
@@ -164,7 +301,7 @@ pub(crate) enum ReportCaseSet {
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 pub(crate) struct ReportExampleCase {
-    pub(crate) key: String,
+    pub(crate) key: ExampleKey,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) values: Option<Map<String, Value>>,
     pub(crate) steps: WireScenarioSteps,
@@ -181,14 +318,8 @@ pub(crate) struct ReportCase {
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub(crate) enum ReportRerunCommand {
-    Ready {
-        command: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        working_directory: Option<Utf8PathBuf>,
-    },
-    Unavailable {
-        reason: String,
-    },
+    Ready { command: String },
+    Unavailable { reason: String },
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -207,8 +338,6 @@ pub(crate) enum ReportCaseOutcome {
         detail: Option<String>,
         #[serde(default)]
         authored_skip: bool,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        progress: Option<ScenarioProgress>,
     },
     Ran {
         attempts: Box<ReportAttemptSequence>,
@@ -222,8 +351,6 @@ pub(crate) enum ReportCaseOutcome {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         output: Option<AttemptOutput>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        log_path: Option<Utf8PathBuf>,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
         trace: Option<InterruptedStepTrace>,
     },
 }
@@ -235,35 +362,8 @@ pub(crate) struct CaseAttempt {
     pub(crate) duration_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub(crate) completed_at: Option<Timestamp>,
-    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
-    pub(crate) steps: Vec<ObservedStep>,
     pub(crate) output: AttemptOutput,
-    #[serde(default = "Vec::new", skip_serializing_if = "Vec::is_empty")]
-    pub(crate) caught_panics: Vec<CaughtPanic>,
     pub(crate) result: AttemptResult,
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub(crate) struct ObservedStep {
-    pub(crate) index: usize,
-    pub(crate) phase: StepPhase,
-    pub(crate) sentence: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) label: Option<AdditionalStepLabel>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) ordinal: Option<usize>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) declaration: Option<FramedPosition>,
-}
-
-#[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
-pub(crate) struct CaughtPanic {
-    pub(crate) step: WireStepRef,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub(crate) check: Option<SourcePosition>,
-    pub(crate) file: Utf8PathBuf,
-    pub(crate) line: usize,
-    pub(crate) message: String,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]
@@ -319,17 +419,7 @@ pub(crate) enum AttemptFailure {
     },
     UnknownStep {
         summary: String,
-        #[serde(default, skip_serializing_if = "Option::is_none")]
-        progress: Option<ScenarioProgress>,
     },
-}
-
-#[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
-#[serde(tag = "kind", rename_all = "snake_case")]
-pub(crate) enum ScenarioProgress {
-    BeforeStep,
-    InStep { step: WireStepRef },
-    AllStepsPassed,
 }
 
 #[derive(Clone, Debug, Deserialize, Eq, PartialEq, Serialize)]

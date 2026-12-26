@@ -3,7 +3,6 @@ use std::io::{self, BufWriter, Write};
 use std::process::ExitCode;
 
 use camino::{Utf8Path, Utf8PathBuf};
-use given_when_then::scenario_run::ScenarioCase;
 use thiserror::Error;
 
 use crate::provenance_wire::RunnerExit;
@@ -11,7 +10,7 @@ use crate::report_opening::{ReportOpening, open_report};
 use crate::report_queries::{report_incomplete_cases, report_run_result};
 use crate::report_shell::{ShellRenderRefusal, render_report_html};
 use crate::report_text::verdict_text;
-use crate::report_wire::RunReport;
+use crate::report_wire::{ReportCaseAddress, RunReport};
 
 #[derive(Clone, Copy)]
 pub(crate) struct ReportOutputPaths<'path> {
@@ -20,7 +19,7 @@ pub(crate) struct ReportOutputPaths<'path> {
 }
 
 pub(crate) struct IncompleteCaseNotice {
-    pub(crate) address: ScenarioCase<String>,
+    pub(crate) address: ReportCaseAddress,
     pub(crate) summary: String,
 }
 

@@ -1,7 +1,6 @@
 use std::borrow::Cow;
 use std::fmt;
 
-use given_when_then::scenario_run::ScenarioCase;
 use jiff::Timestamp;
 use serde::Serialize;
 use serde_json::{Map, Value};
@@ -10,7 +9,8 @@ use thiserror::Error;
 use crate::provenance_wire::RunnerExit;
 use crate::report_queries::{ScenarioLocation, StatusKind};
 use crate::report_wire::{
-    AssertionFailure, InterruptedStepTrace, ReportRun, WireScenarioSteps, WireStepRef,
+    AssertionFailure, InterruptedStepTrace, ReportCaseAddress, ReportRun, WireScenarioSteps,
+    WireStepRef,
 };
 use crate::source_frame::SourcePosition;
 
@@ -43,7 +43,7 @@ impl<'report> From<&'report ReportRun> for ComparedRun<'report> {
 
 #[derive(Debug, Serialize)]
 pub(crate) struct ComparedCase<'report> {
-    pub(crate) identity: ScenarioCase<String>,
+    pub(crate) identity: ReportCaseAddress,
     #[serde(flatten)]
     pub(crate) presence: CasePresence<'report>,
 }
@@ -211,7 +211,7 @@ impl fmt::Display for ComparedEntry {
 #[error("The {side} report repeats case {identity} at entries {first} and {second}")]
 pub(crate) struct DuplicateComparisonCase {
     pub(crate) side: ComparisonSide,
-    pub(crate) identity: ScenarioCase<String>,
+    pub(crate) identity: ReportCaseAddress,
     pub(crate) first: Box<ComparedEntry>,
     pub(crate) second: Box<ComparedEntry>,
 }

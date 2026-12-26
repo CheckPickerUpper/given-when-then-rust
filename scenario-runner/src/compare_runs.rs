@@ -5,7 +5,6 @@ use std::io::{self, BufWriter, Write};
 use std::path::PathBuf;
 
 use camino::{Utf8Path, Utf8PathBuf};
-use given_when_then::scenario_run::ScenarioCase;
 use jiff::Timestamp;
 use thiserror::Error;
 
@@ -21,9 +20,13 @@ use crate::report_queries::{
     report_located_cases, status_kind,
 };
 use crate::report_shell::{ShellRenderRefusal, render_comparison_html};
-use crate::report_wire::{AssertionFailureKind, AttemptFailure, AttemptOutput, RunReport};
+use crate::report_wire::{
+    AssertionFailure, AssertionFailureKind, AttemptFailure, AttemptOutput, CaseAttempt,
+    ReportCaseAddress, RunReport, WireStepRef,
+};
 use crate::run_directory::{CreateDirectoryRefusal, temporary_report_directory};
 use crate::saved_report_read::{SavedReportReadRefusal, read_run_report};
+use crate::source_frame::FramedPosition;
 
 pub(crate) struct CompareRequest {
     pub(crate) previous: Utf8PathBuf,
@@ -110,14 +113,7 @@ pub(crate) fn compare_saved_runs(
     })?;
 
     let html = render_comparison_html(&comparison)?;
-    let parent_path = match request.report_dir.as_deref() {
-        Some(directory) => directory,
-        None => beside_run(&request.current, &current.run.id),
-    };
-    let parent = camino::absolute_utf8(parent_path).map_err(|source| CreateDirectoryRefusal {
-        directory: parent_path.to_owned(),
-        source,
-    })?;
+    let parent = comparison_parent_directory(request, &current.run.id)?;
     let directory = temporary_report_directory(&parent, "compare", now)?;
     let Some(root) = Utf8Path::from_path(directory.path()) else {
         return Err(CompareRefusal::DirectoryName {
@@ -214,7 +210,7 @@ struct IndexedCase<'cases, 'report> {
 fn index_cases<'cases, 'report>(
     cases: &'cases [LocatedCase<'report>],
     side: ComparisonSide,
-) -> Result<HashMap<ScenarioCase<String>, IndexedCase<'cases, 'report>>, DuplicateComparisonCase> {
+) -> Result<HashMap<ReportCaseAddress, IndexedCase<'cases, 'report>>, DuplicateComparisonCase> {
     let mut indexed = HashMap::with_capacity(cases.len());
     for (index, located) in cases.iter().enumerate() {
         let identity = located_case_address(located);
@@ -262,13 +258,14 @@ fn recorded_case<'report>(located: &LocatedCase<'report>) -> RecordedCase<'repor
                     values: example.values.as_ref(),
                 }),
             };
+            let outcome = compared_outcome(&status);
             (
                 CaseDeclarationBody::Written {
                     steps: &written.steps,
                     example,
                 },
-                outcome_detail(&status),
-                compared_evidence(&status),
+                outcome.detail,
+                outcome.evidence,
             )
         }
     };
@@ -289,145 +286,205 @@ fn recorded_case<'report>(located: &LocatedCase<'report>) -> RecordedCase<'repor
     }
 }
 
-fn outcome_detail<'report>(status: &CaseStatus<'report>) -> OutcomeDetail<'report> {
+struct ComparedOutcome<'report> {
+    detail: OutcomeDetail<'report>,
+    evidence: ComparedEvidence<'report>,
+}
+
+fn comparison_parent_directory(
+    request: &CompareRequest,
+    run_id: &str,
+) -> Result<Utf8PathBuf, CreateDirectoryRefusal> {
+    let Some(directory) = request.report_dir.as_deref() else {
+        let current_path =
+            camino::absolute_utf8(&request.current).map_err(|source| CreateDirectoryRefusal {
+                directory: request.current.clone(),
+                source,
+            })?;
+        return Ok(beside_run(&current_path, run_id).to_owned());
+    };
+    camino::absolute_utf8(directory).map_err(|source| CreateDirectoryRefusal {
+        directory: directory.to_owned(),
+        source,
+    })
+}
+
+fn compared_outcome<'report>(status: &CaseStatus<'report>) -> ComparedOutcome<'report> {
     match status {
         CaseStatus::Failed {
-            failure: CaseFailure::Attempt { failure, .. },
-        } => match failure {
-            AttemptFailure::Assertions {
-                step,
-                declaration,
-                assertions,
-            } => {
-                if let [single] = assertions.as_slice() {
-                    match &single.kind {
-                        AssertionFailureKind::Mismatch => {
-                            return OutcomeDetail::Matcher {
-                                expectation: MatcherEvidence::Mismatch {
-                                    step: *step,
-                                    assertion: single,
-                                },
-                            };
-                        }
-                        AssertionFailureKind::Refused { reason } => {
-                            return OutcomeDetail::Matcher {
-                                expectation: MatcherEvidence::Refused {
-                                    step: *step,
-                                    assertion: single,
-                                    reason: reason.as_str(),
-                                },
-                            };
-                        }
-                        AssertionFailureKind::UnconfirmedMark { .. } => {}
-                    }
-                }
-                OutcomeDetail::StepFailure {
-                    failed_step: *step,
-                    step_declaration: declaration.as_ref().map(|framed| &framed.position),
-                }
-            }
-            AttemptFailure::Panic { step, message, .. } => OutcomeDetail::Panic {
-                panic_step: *step,
-                message: message.as_str(),
-            },
-            AttemptFailure::Interrupted { step, summary, .. } => OutcomeDetail::Interrupted {
-                interrupted_step: *step,
-                reason: Cow::Borrowed(summary.as_str()),
-            },
-            AttemptFailure::UnknownStep { summary, .. } => OutcomeDetail::Reason {
-                reason: Cow::Borrowed(summary.as_str()),
-            },
-        },
+            failure: CaseFailure::Attempt { attempt, failure },
+        } => compare_attempt_failure(attempt, failure),
         CaseStatus::Failed {
             failure: CaseFailure::RejectedFlaky { rejection },
-        } => OutcomeDetail::Reason {
-            reason: Cow::Borrowed(rejection.message.as_str()),
+        } => ComparedOutcome {
+            detail: OutcomeDetail::Reason {
+                reason: Cow::Borrowed(rejection.message.as_str()),
+            },
+            evidence: empty_compared_evidence(),
         },
         CaseStatus::NotYetProven {
             step,
             assertion,
             because,
-        } => OutcomeDetail::Matcher {
-            expectation: MatcherEvidence::ExpectedFailure {
-                step: *step,
-                assertion,
-                because: *because,
+        } => ComparedOutcome {
+            detail: OutcomeDetail::Matcher {
+                expectation: MatcherEvidence::ExpectedFailure {
+                    step: *step,
+                    assertion,
+                    because: *because,
+                },
             },
+            evidence: empty_compared_evidence(),
         },
         CaseStatus::UnexpectedPass {
             step,
             assertion,
             because,
-        } => OutcomeDetail::Matcher {
-            expectation: MatcherEvidence::UnexpectedPass {
-                step: *step,
-                assertion,
-                because: *because,
+        } => ComparedOutcome {
+            detail: OutcomeDetail::Matcher {
+                expectation: MatcherEvidence::UnexpectedPass {
+                    step: *step,
+                    assertion,
+                    because: *because,
+                },
+            },
+            evidence: empty_compared_evidence(),
+        },
+        CaseStatus::Incomplete {
+            summary,
+            output,
+            trace,
+        } => ComparedOutcome {
+            detail: OutcomeDetail::Reason {
+                reason: Cow::Borrowed(summary),
+            },
+            evidence: ComparedEvidence {
+                assertions: &[],
+                output: output.and_then(merged_output),
+                trace: *trace,
             },
         },
-        CaseStatus::Incomplete { summary, .. } | CaseStatus::NotRun { summary } => {
-            OutcomeDetail::Reason {
+        CaseStatus::NotRun { summary } => ComparedOutcome {
+            detail: OutcomeDetail::Reason {
                 reason: Cow::Borrowed(summary),
-            }
-        }
+            },
+            evidence: empty_compared_evidence(),
+        },
         CaseStatus::Passed {
             pass: CasePass::Recovered { failed_attempts },
-        } => OutcomeDetail::Reason {
-            reason: match failed_attempts.get() {
-                1 => Cow::Borrowed("Failed once · passed on retry"),
-                count => Cow::Owned(format!("Failed {count} times · passed on retry")),
+        } => ComparedOutcome {
+            detail: OutcomeDetail::Reason {
+                reason: match failed_attempts.get() {
+                    1 => Cow::Borrowed("Failed once · passed on retry"),
+                    count => Cow::Owned(format!("Failed {count} times · passed on retry")),
+                },
             },
+            evidence: empty_compared_evidence(),
         },
         CaseStatus::Passed {
             pass: CasePass::NoEarlierFailure,
         }
-        | CaseStatus::ToDo => OutcomeDetail::NoDetail {},
+        | CaseStatus::ToDo => ComparedOutcome {
+            detail: OutcomeDetail::NoDetail {},
+            evidence: empty_compared_evidence(),
+        },
     }
 }
 
-fn compared_evidence<'report>(status: &CaseStatus<'report>) -> ComparedEvidence<'report> {
-    match status {
-        CaseStatus::Failed {
-            failure: CaseFailure::Attempt { attempt, failure },
-        } => match failure {
-            AttemptFailure::Assertions { assertions, .. } => {
-                let extra_assertions = match assertions.as_slice() {
-                    [single] => match single.kind {
-                        AssertionFailureKind::Mismatch | AssertionFailureKind::Refused { .. } => {
-                            &[][..]
-                        }
-                        AssertionFailureKind::UnconfirmedMark { .. } => assertions.as_slice(),
-                    },
-                    _ => assertions.as_slice(),
-                };
-                ComparedEvidence {
-                    assertions: extra_assertions,
-                    output: merged_output(&attempt.output),
-                    trace: None,
-                }
-            }
-            AttemptFailure::Interrupted { trace, .. } => ComparedEvidence {
+fn compare_attempt_failure<'report>(
+    attempt: &'report CaseAttempt,
+    failure: &'report AttemptFailure,
+) -> ComparedOutcome<'report> {
+    match failure {
+        AttemptFailure::Assertions {
+            step,
+            declaration,
+            assertions,
+        } => compare_assertion_failure(*step, declaration.as_ref(), assertions, &attempt.output),
+        AttemptFailure::Panic { step, message, .. } => ComparedOutcome {
+            detail: OutcomeDetail::Panic {
+                panic_step: *step,
+                message: message.as_str(),
+            },
+            evidence: empty_compared_evidence(),
+        },
+        AttemptFailure::Interrupted {
+            step,
+            summary,
+            trace,
+        } => ComparedOutcome {
+            detail: OutcomeDetail::Interrupted {
+                interrupted_step: *step,
+                reason: Cow::Borrowed(summary.as_str()),
+            },
+            evidence: ComparedEvidence {
                 assertions: &[],
                 output: merged_output(&attempt.output),
                 trace: trace.as_ref(),
             },
-            AttemptFailure::Panic { .. } | AttemptFailure::UnknownStep { .. } => {
-                empty_compared_evidence()
+        },
+        AttemptFailure::UnknownStep { summary } => ComparedOutcome {
+            detail: OutcomeDetail::Reason {
+                reason: Cow::Borrowed(summary.as_str()),
+            },
+            evidence: empty_compared_evidence(),
+        },
+    }
+}
+
+fn compare_assertion_failure<'report>(
+    step: WireStepRef,
+    declaration: Option<&'report FramedPosition>,
+    assertions: &'report [AssertionFailure],
+    output: &'report AttemptOutput,
+) -> ComparedOutcome<'report> {
+    let output = merged_output(output);
+    if let [single] = assertions {
+        match &single.kind {
+            AssertionFailureKind::Mismatch => {
+                return ComparedOutcome {
+                    detail: OutcomeDetail::Matcher {
+                        expectation: MatcherEvidence::Mismatch {
+                            step,
+                            assertion: single,
+                        },
+                    },
+                    evidence: ComparedEvidence {
+                        assertions: &[],
+                        output,
+                        trace: None,
+                    },
+                };
             }
-        },
-        CaseStatus::Incomplete { output, trace, .. } => ComparedEvidence {
-            assertions: &[],
-            output: output.and_then(merged_output),
-            trace: *trace,
-        },
-        CaseStatus::Failed {
-            failure: CaseFailure::RejectedFlaky { .. },
+            AssertionFailureKind::Refused { reason } => {
+                return ComparedOutcome {
+                    detail: OutcomeDetail::Matcher {
+                        expectation: MatcherEvidence::Refused {
+                            step,
+                            assertion: single,
+                            reason: reason.as_str(),
+                        },
+                    },
+                    evidence: ComparedEvidence {
+                        assertions: &[],
+                        output,
+                        trace: None,
+                    },
+                };
+            }
+            AssertionFailureKind::UnconfirmedMark { .. } => {}
         }
-        | CaseStatus::Passed { .. }
-        | CaseStatus::NotRun { .. }
-        | CaseStatus::UnexpectedPass { .. }
-        | CaseStatus::NotYetProven { .. }
-        | CaseStatus::ToDo => empty_compared_evidence(),
+    }
+    ComparedOutcome {
+        detail: OutcomeDetail::StepFailure {
+            failed_step: step,
+            step_declaration: declaration.map(|framed| &framed.position),
+        },
+        evidence: ComparedEvidence {
+            assertions,
+            output,
+            trace: None,
+        },
     }
 }
 

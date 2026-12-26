@@ -93,7 +93,7 @@ cargo given-when-then compare \
 
 Pass `--report-dir <PATH>` to choose where the new comparison directory is created; otherwise it is written beside the current run. `cargo given-when-then compare` writes `report.html` and `comparison.json` (`schema_version: 1`) and prints both paths.
 
-The comparison page groups cases into regressions, newly passing cases, declaration changes (feature, rule, scenario, steps, skip reason, or example values), other status changes, added or removed cases, and unchanged cases. Both `compare` and `rerun` read `report.json` with `schema_version: 1`.
+The comparison page groups cases into regressions, newly passing cases, declaration changes (feature, rule, scenario, steps, or example values), other status changes, added or removed cases, and unchanged cases. Both `compare` and `rerun` read `report.json` with `schema_version: 1`.
 
 ## Validating settings before a run
 

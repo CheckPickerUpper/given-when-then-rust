@@ -30,9 +30,6 @@ pub(crate) fn shell_command_line<'word>(
 pub(crate) fn verdict_text(report: &RunReport) -> String {
     let counts = report_status_counts(report);
     if counts.is_empty() {
-        if let Some(empty_verdict) = &report.run.empty_verdict {
-            return empty_verdict.clone();
-        }
         return "0 cases".to_owned();
     }
     let total: usize = counts.iter().map(|count| count.cases.get()).sum();

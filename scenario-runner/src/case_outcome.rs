@@ -1,6 +1,5 @@
 use camino::Utf8Path;
 use given_when_then::scenario_catalog::ScenarioRun;
-use given_when_then::scenario_run::ScenarioCase;
 
 use crate::attempt_conversion::{AttemptContext, convert_case_attempt, convert_unverified_attempt};
 use crate::attempt_records::{
@@ -13,7 +12,7 @@ use crate::junit_output::{
 };
 use crate::report_text::shell_command_line;
 use crate::report_wire::{
-    FlakyRejection, ReportAttemptSequence, ReportCaseOutcome, ReportRerunCommand,
+    FlakyRejection, ReportAttemptSequence, ReportCaseAddress, ReportCaseOutcome, ReportRerunCommand,
 };
 use crate::test_selection::Exclusion;
 
@@ -55,7 +54,6 @@ pub(crate) fn excluded_outcome(
                 .map(|attempt| convert_unverified_attempt(attempt, context))
                 .collect(),
             output: None,
-            log_path: None,
             trace: None,
         };
     }
@@ -75,7 +73,6 @@ pub(crate) fn excluded_outcome(
         summary,
         detail,
         authored_skip: false,
-        progress: None,
     }
 }
 
@@ -102,7 +99,6 @@ pub(crate) fn selected_outcome(
                     .map(|attempt| convert_unverified_attempt(attempt, context))
                     .collect(),
                 output: Some(incomplete_capture_output(capture)),
-                log_path: None,
                 trace: None,
             }
         }
@@ -141,7 +137,6 @@ pub(crate) fn selected_outcome(
                 .map(|attempt| convert_unverified_attempt(attempt, context))
                 .collect(),
             output: Some(latest_junit_output(outputs)),
-            log_path: None,
             trace: None,
         },
     }
@@ -171,7 +166,7 @@ fn flaky_rejection_message(junit: &Utf8Path, message: Option<String>) -> String 
 
 #[must_use]
 pub(crate) fn resolve_rerun_command(
-    case: &ScenarioCase<String>,
+    case: &ReportCaseAddress,
     report_json_path: &Utf8Path,
 ) -> ReportRerunCommand {
     let case_address = case.to_string();
@@ -185,10 +180,7 @@ pub(crate) fn resolve_rerun_command(
         case_address.as_str(),
     ];
     match shell_command_line(words) {
-        Ok(command) => ReportRerunCommand::Ready {
-            command,
-            working_directory: None,
-        },
+        Ok(command) => ReportRerunCommand::Ready { command },
         Err(refusal) => ReportRerunCommand::Unavailable {
             reason: format!("Cannot quote the rerun command for {case_address}: {refusal}"),
         },

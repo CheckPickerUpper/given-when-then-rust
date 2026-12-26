@@ -42,9 +42,7 @@ pub(crate) fn convert_case_attempt(
         number,
         duration_ms: duration_milliseconds(saved.record.duration),
         completed_at: Some(saved.record.completed_at),
-        steps: Vec::new(),
         output,
-        caught_panics: Vec::new(),
         result: convert_attempt_outcome(saved.record.outcome, context),
     }
 }

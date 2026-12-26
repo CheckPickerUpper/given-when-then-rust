@@ -1,5 +1,4 @@
 use camino::{Utf8Path, Utf8PathBuf};
-use given_when_then::scenario_run::ScenarioCase;
 use nextest_metadata::RustBinaryId;
 use thiserror::Error;
 
@@ -7,13 +6,13 @@ use crate::report_queries::{
     LocatedCaseKind, ScenarioLocation, located_case_address, place_location, report_located_cases,
     written_report_case,
 };
-use crate::report_wire::{ReportCase, ReportCaseOutcome, RunReport};
+use crate::report_wire::{ReportCase, ReportCaseAddress, ReportCaseOutcome, RunReport};
 use crate::rust_metadata::{CargoRunner, ManifestReplay, RustRunMetadata, saved_rerun_arguments};
 use crate::saved_report_read::{SavedReportReadRefusal, read_run_report};
 
 #[derive(Clone, Debug)]
 pub(crate) struct RerunTarget {
-    pub(crate) case: ScenarioCase<String>,
+    pub(crate) case: ReportCaseAddress,
     pub(crate) binary: RustBinaryId,
     pub(crate) native_test: String,
 }
@@ -78,7 +77,7 @@ enum MatchedCaseEntry {
     ToDo,
     AuthoredSkip,
     Runnable {
-        case: ScenarioCase<String>,
+        case: ReportCaseAddress,
         unit: String,
         native_name: String,
     },
@@ -185,7 +184,7 @@ fn resolve_rerun_target(
 }
 
 fn classify_saved_case(
-    case: ScenarioCase<String>,
+    case: ReportCaseAddress,
     unit: &str,
     saved: &ReportCase,
 ) -> MatchedCaseEntry {

@@ -4,7 +4,6 @@ use std::process::{Command, ExitStatus};
 use std::string::FromUtf8Error;
 
 use camino::Utf8PathBuf;
-use given_when_then::scenario_run::ScenarioCase;
 use nextest_metadata::RustBinaryId;
 use thiserror::Error;
 
@@ -13,6 +12,7 @@ use crate::catalog_tests::CatalogReadRefusal;
 use crate::compare_runs::CompareRefusal;
 use crate::provenance_wire::RunnerExit;
 use crate::report_render::RenderReportRefusal;
+use crate::report_wire::ReportCaseAddress;
 use crate::rerun_invocation::CargoTargetRefusal;
 use crate::run_directory::CreateDirectoryRefusal;
 use crate::saved_report_rerun::SavedReportRefusal;
@@ -135,7 +135,7 @@ pub(crate) enum RunRefusal {
     SavedReport(#[from] SavedReportRefusal),
     #[error("Cannot rerun {case} ({native_test}): {source}")]
     RerunTargetKind {
-        case: ScenarioCase<String>,
+        case: ReportCaseAddress,
         native_test: String,
         #[source]
         source: CargoTargetRefusal,
@@ -163,7 +163,7 @@ pub(crate) enum RunRefusal {
         "Rerun {case} requires only {native_test} in {binary}. The runner selected {selected:?}"
     )]
     RerunSelection {
-        case: ScenarioCase<String>,
+        case: ReportCaseAddress,
         binary: RustBinaryId,
         native_test: String,
         selected: Vec<NativeTest>,

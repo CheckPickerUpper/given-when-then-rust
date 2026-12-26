@@ -20,7 +20,8 @@ use crate::junit_output::{CaseOutputLookup, RunOutputs, take_case_evidence};
 use crate::matcher_catalog::{MatcherCatalogBuilder, MatcherConflict, ScenarioMatcherRegistration};
 use crate::provenance_wire::{RunProvenance, RunnerExit};
 use crate::report_wire::{
-    AppliedFilters, REPORT_SCHEMA_VERSION, ReportCase, ReportCaseOutcome, ReportCaseSet,
+    AppliedFilters, ExampleKey, ExampleKeyRefusal, REPORT_SCHEMA_VERSION, ReportBehaviorId,
+    ReportBehaviorIdRefusal, ReportCase, ReportCaseAddress, ReportCaseOutcome, ReportCaseSet,
     ReportExampleCase, ReportFeature, ReportFeatureSection, ReportRun, ReportScenario,
     ReportScenarioBody, ReportScenarioCases, RunDetail, RunOutputBlock, RunReport, RunTiming,
     RunnerInfo,
@@ -55,16 +56,29 @@ pub(crate) enum BuildReportRefusal {
     MatcherConflict(#[from] Box<MatcherConflict>),
     #[error("Cannot encode Rust runner metadata: {0}")]
     EncodeMetadata(#[source] serde_json::Error),
+    #[error("The catalog of {binary} has an invalid behavior ID: {source}")]
+    InvalidBehavior {
+        binary: String,
+        #[source]
+        source: ReportBehaviorIdRefusal,
+    },
+    #[error("The catalog of {binary} has an invalid example key for {behavior}: {source}")]
+    InvalidExampleKey {
+        binary: String,
+        behavior: ReportBehaviorId,
+        #[source]
+        source: ExampleKeyRefusal,
+    },
     #[error("Behavior ID {behavior:?} is declared in {first_binary} and again in {second_binary}")]
     DuplicateBehavior {
-        behavior: String,
+        behavior: ReportBehaviorId,
         first_binary: String,
         second_binary: String,
     },
     #[error("The catalog of {binary} repeats case {case:?}")]
     DuplicateCase {
         binary: String,
-        case: ScenarioCase<String>,
+        case: ReportCaseAddress,
     },
     #[error(
         "The catalog of {binary} gives native test {native_test:?} to both {first:?} and {second:?}"
@@ -72,8 +86,8 @@ pub(crate) enum BuildReportRefusal {
     DuplicateTest {
         binary: String,
         native_test: String,
-        first: Box<ScenarioCase<String>>,
-        second: Box<ScenarioCase<String>>,
+        first: Box<ReportCaseAddress>,
+        second: Box<ReportCaseAddress>,
     },
 }
 
@@ -161,7 +175,6 @@ pub(crate) fn build_run_report(
             timings: request.timings,
             details: request.details,
             notes,
-            empty_verdict: None,
         },
         settings: request.settings,
         matchers: matchers.finish(),
@@ -183,14 +196,12 @@ fn build_run_notes(
         notes.push(RunOutputBlock {
             label: "Unreadable attempt files".to_owned(),
             text,
-            ansi: false,
         });
     }
     if !unmatched.is_empty() {
         notes.push(RunOutputBlock {
             label: "Unmatched attempt files".to_owned(),
             text: format_unmatched_attempts_note(unmatched),
-            ansi: false,
         });
     }
     notes
@@ -202,20 +213,20 @@ struct ReportJoin<'run> {
     read_issues: &'run [AttemptReadIssue],
     outputs: RunOutputs,
     attempts: BTreeMap<ScenarioCase<String>, Vec<SavedAttempt>>,
-    behaviors: BTreeMap<String, String>,
+    behaviors: BTreeMap<ReportBehaviorId, String>,
     features: Vec<ReportFeature>,
 }
 
 struct BinaryJoin<'run> {
     id: &'run str,
     selection: &'run TestSelection,
-    cases: BTreeSet<ScenarioCase<String>>,
-    tests: BTreeMap<String, ScenarioCase<String>>,
+    cases: BTreeSet<ReportCaseAddress>,
+    tests: BTreeMap<String, ReportCaseAddress>,
 }
 
 fn register_binary_case(
     binary: &mut BinaryJoin<'_>,
-    case: &ScenarioCase<String>,
+    case: &ReportCaseAddress,
     native_test: &str,
 ) -> Result<(), BuildReportRefusal> {
     if !binary.cases.insert(case.clone()) {
@@ -251,11 +262,24 @@ fn add_feature_sections(
     }
 }
 
-fn take_case_attempts(join: &mut ReportJoin<'_>, case: &ScenarioCase<String>) -> Vec<SavedAttempt> {
-    let Some(attempts) = join.attempts.remove(case) else {
+fn take_case_attempts(join: &mut ReportJoin<'_>, case: &ReportCaseAddress) -> Vec<SavedAttempt> {
+    let raw_case = raw_scenario_case(case);
+    let Some(attempts) = join.attempts.remove(&raw_case) else {
         return Vec::new();
     };
     attempts
+}
+
+fn raw_scenario_case(case: &ReportCaseAddress) -> ScenarioCase<String> {
+    match case {
+        ReportCaseAddress::Single { behavior } => ScenarioCase::Single {
+            behavior: behavior.as_str().to_owned(),
+        },
+        ReportCaseAddress::Example { behavior, key } => ScenarioCase::Example {
+            behavior: behavior.as_str().to_owned(),
+            key: key.as_str().to_owned(),
+        },
+    }
 }
 
 fn convert_section(
@@ -285,7 +309,12 @@ fn convert_scenario(
     binary: &mut BinaryJoin<'_>,
     scenario: CatalogScenario,
 ) -> Result<ReportScenario, BuildReportRefusal> {
-    let behavior = scenario.behavior;
+    let behavior = ReportBehaviorId::try_from(scenario.behavior).map_err(|source| {
+        BuildReportRefusal::InvalidBehavior {
+            binary: binary.id.to_owned(),
+            source,
+        }
+    })?;
     if let Some(first_binary) = join
         .behaviors
         .insert(behavior.clone(), binary.id.to_owned())
@@ -310,13 +339,8 @@ fn convert_scenario(
     Ok(ReportScenario {
         behavior,
         sentence: scenario.sentence,
-        tags: scenario
-            .tags
-            .into_iter()
-            .map(|tag| tag.as_str().to_owned())
-            .collect(),
+        tags: scenario.tags,
         unit: binary.id.to_owned(),
-        position: None,
         body,
     })
 }
@@ -324,15 +348,15 @@ fn convert_scenario(
 fn convert_written_cases(
     join: &mut ReportJoin<'_>,
     binary: &mut BinaryJoin<'_>,
-    behavior: &str,
+    behavior: &ReportBehaviorId,
     scenario_steps: &ScenarioSteps,
     run: &ScenarioRun,
     cases: ScenarioCases,
 ) -> Result<ReportCaseSet, BuildReportRefusal> {
     match cases {
         ScenarioCases::Single { native_test } => {
-            let case = ScenarioCase::Single {
-                behavior: behavior.to_owned(),
+            let case = ReportCaseAddress::Single {
+                behavior: behavior.clone(),
             };
             let outcome =
                 convert_written_outcome(join, binary, &case, &native_test, scenario_steps, run)?;
@@ -348,9 +372,16 @@ fn convert_written_cases(
         ScenarioCases::Examples { rows } => {
             let mut converted = Vec::with_capacity(rows.len());
             for row in rows {
-                let case = ScenarioCase::Example {
-                    behavior: behavior.to_owned(),
-                    key: row.key.clone(),
+                let key = ExampleKey::try_from(row.key).map_err(|source| {
+                    BuildReportRefusal::InvalidExampleKey {
+                        binary: binary.id.to_owned(),
+                        behavior: behavior.clone(),
+                        source,
+                    }
+                })?;
+                let case = ReportCaseAddress::Example {
+                    behavior: behavior.clone(),
+                    key: key.clone(),
                 };
                 let outcome = convert_written_outcome(
                     join,
@@ -362,7 +393,7 @@ fn convert_written_cases(
                 )?;
                 let rerun_command = resolve_rerun_command(&case, join.report_json);
                 converted.push(ReportExampleCase {
-                    key: row.key,
+                    key,
                     values: example_values_map(row.values),
                     steps: convert_scenario_steps(&row.steps),
                     case: ReportCase {
@@ -380,7 +411,7 @@ fn convert_written_cases(
 fn convert_written_outcome(
     join: &mut ReportJoin<'_>,
     binary: &mut BinaryJoin<'_>,
-    case: &ScenarioCase<String>,
+    case: &ReportCaseAddress,
     native_test: &str,
     steps: &ScenarioSteps,
     run: &ScenarioRun,
@@ -399,7 +430,6 @@ fn convert_written_outcome(
                 .map(|attempt| convert_unverified_attempt(attempt, context))
                 .collect(),
             output: None,
-            log_path: None,
             trace: None,
         }),
         Some(TestMatch::Excluded(exclusion)) => {
