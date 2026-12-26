@@ -7,7 +7,7 @@ use given_when_then::panic_location::SourcePosition;
 use given_when_then::scenario_catalog::MatcherRegistration;
 use thiserror::Error;
 
-use crate::run_input_wire::{CatalogMatcher, WireMatcherSource};
+use crate::report_wire::{CatalogMatcher, WireMatcherSource};
 use crate::step_conversion::wire_source_position;
 
 pub(crate) struct RegisteredMatcher {

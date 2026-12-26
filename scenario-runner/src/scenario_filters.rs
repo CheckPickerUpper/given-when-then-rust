@@ -7,7 +7,7 @@ use nextest_metadata::RustBinaryId;
 use thiserror::Error;
 
 use crate::catalog_tests::BinaryEvidence;
-use crate::run_input_wire::AppliedFilters;
+use crate::report_wire::AppliedFilters;
 use crate::test_selection::NativeTest;
 
 #[derive(Clone, Debug)]

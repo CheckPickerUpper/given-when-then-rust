@@ -4,7 +4,7 @@ use std::io::{BufRead, BufReader};
 use camino::Utf8Path;
 use sha2::{Digest, Sha256};
 
-use crate::run_input_wire::ArtifactReadFailure;
+use crate::provenance_wire::ArtifactReadFailure;
 
 pub(crate) fn read_binary_digest(path: &Utf8Path) -> Result<String, ArtifactReadFailure> {
     let file = File::open(path).map_err(|source| ArtifactReadFailure::Open {

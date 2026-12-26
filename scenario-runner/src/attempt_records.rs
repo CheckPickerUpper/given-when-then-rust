@@ -49,15 +49,6 @@ pub(crate) fn attempts_in_order<Attempt>(
         .chain(std::iter::once(&attempts.latest))
 }
 
-pub(crate) fn into_attempts_in_order<Attempt>(
-    attempts: AttemptSequence<Attempt>,
-) -> impl Iterator<Item = Attempt> {
-    attempts
-        .earlier
-        .into_iter()
-        .chain(std::iter::once(attempts.latest))
-}
-
 pub(crate) fn map_attempts<Attempt, Evidence>(
     attempts: AttemptSequence<Attempt>,
     mut assign: impl FnMut(Attempt) -> Evidence,

@@ -1,29 +1,39 @@
 mod attempt_conversion;
 mod attempt_records;
 mod binary_digest;
-mod build_run_input;
+mod build_report;
 mod cargo_test_arguments;
 mod cargo_test_listing;
 mod case_outcome;
 mod catalog_tests;
+mod compare_runs;
+mod comparison_types;
 mod junit_output;
 mod libtest_arguments;
 mod matcher_catalog;
 mod nextest_arguments;
 mod nextest_listing;
 mod nextest_tool_config;
+mod provenance_wire;
+mod report_opening;
+mod report_queries;
+mod report_render;
 mod report_run;
-mod report_tool;
+mod report_shell;
+mod report_text;
+mod report_wire;
 mod rerun_invocation;
 mod run_directory;
-mod run_input_wire;
 mod run_provenance;
 mod run_refusal;
 mod runner_invocation;
 mod rust_metadata;
+mod saved_report_read;
 mod saved_report_rerun;
 mod scenario_execution;
 mod scenario_filters;
+mod settings_file;
+mod source_frame;
 mod source_revision;
 mod step_conversion;
 mod test_selection;
@@ -35,19 +45,25 @@ use std::process::ExitCode;
 
 use camino::Utf8PathBuf;
 use clap::{Args, Parser, Subcommand};
+use jiff::Timestamp;
 
-use report_run::{RuntimeTools, run_and_report};
-use report_tool::{CompareRequest, ReportTool, check_settings, compare_reports};
+use compare_runs::{CompareRequest, compare_saved_runs};
+use report_run::run_and_report;
 use run_refusal::RunRefusal;
 use runner_invocation::{CargoTool, RunnerInvocation};
 use rust_metadata::CargoRunner;
 use saved_report_rerun::load_saved_rerun;
 use scenario_filters::{RawFilterInput, ScenarioFilters};
+use settings_file::{format_settings_plain, read_project_settings};
 
 #[derive(Parser)]
 #[command(name = "cargo", bin_name = "cargo")]
 enum Cargo {
-    #[command(name = "given-when-then")]
+    #[command(
+        name = "given-when-then",
+        version,
+        about = "Run Rust Given/When/Then scenarios and write standalone HTML reports"
+    )]
     GivenWhenThen {
         #[command(subcommand)]
         runner: RunnerCommand,
@@ -56,11 +72,16 @@ enum Cargo {
 
 #[derive(Subcommand)]
 enum RunnerCommand {
+    #[command(about = "Run scenarios with cargo nextest and write a report")]
     Nextest(RunArguments),
+    #[command(about = "Run scenarios with cargo test and write a report")]
     Test(RunArguments),
+    #[command(about = "Rerun one case from a saved report.json")]
     Rerun(RerunArguments),
+    #[command(about = "Compare two saved report.json files and write a changes report")]
     Compare(CompareArguments),
-    CheckSettings { project: Utf8PathBuf },
+    #[command(about = "Validate given-when-then.toml settings for a project")]
+    CheckSettings(CheckSettingsArguments),
 }
 
 #[derive(Args)]
@@ -95,6 +116,13 @@ struct CompareArguments {
     report_dir: Option<Utf8PathBuf>,
 }
 
+#[derive(Args)]
+struct CheckSettingsArguments {
+    #[arg(long)]
+    json: bool,
+    project: Utf8PathBuf,
+}
+
 fn main() -> ExitCode {
     let command_line: Vec<_> = std::env::args_os().collect();
     let Cargo::GivenWhenThen { runner } = Cargo::parse_from(&command_line);
@@ -102,29 +130,14 @@ fn main() -> ExitCode {
         variable: "CARGO",
         default: "cargo",
     }));
-    let report_tool = ReportTool::new(executable_from_env(ExecutableEnv {
-        variable: "GWT_REPORT_BIN",
-        default: "gwt-report",
-    }));
-    let tools = RuntimeTools {
-        cargo: &cargo_tool,
-        report: &report_tool,
-    };
     let outcome = match runner {
-        RunnerCommand::Nextest(run) => run_native(tools, CargoRunner::Nextest, run, &command_line),
-        RunnerCommand::Test(run) => run_native(tools, CargoRunner::Test, run, &command_line),
-        RunnerCommand::Rerun(run) => rerun_case(tools, &run),
-        RunnerCommand::Compare(arguments) => {
-            let request = CompareRequest {
-                previous: arguments.previous,
-                current: arguments.current,
-                report_dir: arguments.report_dir,
-            };
-            compare_reports(&report_tool, &request).map_err(RunRefusal::from)
+        RunnerCommand::Nextest(run) => {
+            run_native(&cargo_tool, CargoRunner::Nextest, run, &command_line)
         }
-        RunnerCommand::CheckSettings { project } => {
-            check_settings(&report_tool, &project).map_err(RunRefusal::from)
-        }
+        RunnerCommand::Test(run) => run_native(&cargo_tool, CargoRunner::Test, run, &command_line),
+        RunnerCommand::Rerun(run) => rerun_case(&cargo_tool, &run),
+        RunnerCommand::Compare(arguments) => run_compare(arguments),
+        RunnerCommand::CheckSettings(arguments) => run_check_settings(&arguments),
     };
     match outcome {
         Ok(exit_code) => exit_code,
@@ -145,7 +158,7 @@ fn executable_from_env(spec: ExecutableEnv<'_>) -> OsString {
     }
 }
 
-fn rerun_case(tools: RuntimeTools<'_>, run: &RerunArguments) -> Result<ExitCode, RunRefusal> {
+fn rerun_case(cargo: &CargoTool, run: &RerunArguments) -> Result<ExitCode, RunRefusal> {
     let resolved = load_saved_rerun(&run.from, &run.case)?;
     let invocation = RunnerInvocation::rerun(
         resolved.runner_kind,
@@ -153,11 +166,11 @@ fn rerun_case(tools: RuntimeTools<'_>, run: &RerunArguments) -> Result<ExitCode,
         &resolved.manifest,
         resolved.target,
     )?;
-    run_and_report(tools, &invocation, None)
+    run_and_report(cargo, &invocation, None)
 }
 
 fn run_native(
-    tools: RuntimeTools<'_>,
+    cargo: &CargoTool,
     runner: CargoRunner,
     mut run: RunArguments,
     command_line: &[OsString],
@@ -182,7 +195,30 @@ fn run_native(
             CargoRunner::Nextest => RunnerInvocation::nextest(run.arguments),
         },
     };
-    run_and_report(tools, &invocation, run.report_dir)
+    run_and_report(cargo, &invocation, run.report_dir)
+}
+
+fn run_compare(arguments: CompareArguments) -> Result<ExitCode, RunRefusal> {
+    let request = CompareRequest {
+        previous: arguments.previous,
+        current: arguments.current,
+        report_dir: arguments.report_dir,
+    };
+    let files = compare_saved_runs(&request, Timestamp::now())?;
+    println!("{}", files.html);
+    println!("{}", files.json);
+    Ok(ExitCode::SUCCESS)
+}
+
+fn run_check_settings(arguments: &CheckSettingsArguments) -> Result<ExitCode, RunRefusal> {
+    let settings = read_project_settings(&arguments.project)?;
+    if arguments.json {
+        let encoded = serde_json::to_string(&settings).map_err(RunRefusal::EncodeSettings)?;
+        println!("{encoded}");
+    } else {
+        println!("{}", format_settings_plain(&settings));
+    }
+    Ok(ExitCode::SUCCESS)
 }
 
 fn command_refused(refusal: &impl Display) -> ExitCode {

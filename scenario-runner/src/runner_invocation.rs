@@ -24,9 +24,9 @@ use crate::nextest_arguments::{
 };
 use crate::nextest_listing::list_nextest_binaries;
 use crate::nextest_tool_config::{tool_config_arguments, write_nextest_tool_config};
+use crate::report_wire::AppliedFilters;
 use crate::rerun_invocation::{rerun_arguments, verify_rerun_selection};
 use crate::run_directory::RunDirectory;
-use crate::run_input_wire::AppliedFilters;
 use crate::run_refusal::RunRefusal;
 use crate::rust_metadata::{CargoRunner, ManifestReplay, cargo_runner_spec};
 use crate::saved_report_rerun::RerunTarget;
@@ -467,7 +467,8 @@ mod tests {
             catalogs: Utf8PathBuf::from("run/catalogs"),
             junit: Utf8PathBuf::from("run/junit.xml"),
             nextest_tool_config: Utf8PathBuf::from("run/nextest-tool-config.toml"),
-            run_input: Utf8PathBuf::from("run/run-input.json"),
+            report_json: Utf8PathBuf::from("run/report.json"),
+            report_html: Utf8PathBuf::from("run/report.html"),
         }
     }
 

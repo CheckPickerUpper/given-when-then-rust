@@ -6,11 +6,10 @@
 
 ## Local install
 
-Install `cargo-given-when-then` from your local checkout, and make sure `gwt-report` (from `given-when-then-report`) is installed on `PATH` or pointed to by `GWT_REPORT_BIN`:
+Install `cargo-given-when-then` from your local checkout:
 
 ```sh
 cargo install --locked --path scenario-runner
-cargo install --locked given-when-then-report
 ```
 
 ## Verification

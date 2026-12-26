@@ -8,6 +8,7 @@ use given_when_then::scenario_catalog::{CATALOG_DIRECTORY_VARIABLE, CatalogFragm
 use given_when_then::{JsonDirectoryEntry, json_directory_entries};
 use thiserror::Error;
 
+use crate::run_directory::CreateDirectoryRefusal;
 use crate::run_refusal::{RunRefusal, captured_output};
 use crate::runner_invocation::ListedBinary;
 use crate::test_selection::TestSelection;
@@ -115,7 +116,7 @@ fn record_binary_catalogs(
     binary: ListedBinary,
     directory: &Utf8Path,
 ) -> Result<CatalogedBinary, RunRefusal> {
-    std::fs::create_dir(directory).map_err(|source| RunRefusal::CreateDirectory {
+    std::fs::create_dir(directory).map_err(|source| CreateDirectoryRefusal {
         directory: directory.to_owned(),
         source,
     })?;

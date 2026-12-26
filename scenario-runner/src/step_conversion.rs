@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use given_when_then::panic_location::SourcePosition;
+use given_when_then::panic_location::SourcePosition as PanicSourcePosition;
 use given_when_then::scenario_catalog::{
     AdditionalStep, AdditionalStepLabel, PhaseSteps, ScenarioSteps,
 };
@@ -8,9 +8,8 @@ use given_when_then::scenario_run::{
     PhaseOccurrence, RecordedStep, RecordedStepPosition, StepAddress, StepPhase, StepPosition,
 };
 
-use crate::run_input_wire::{
-    WireAdditionalStep, WirePhaseSteps, WireScenarioSteps, WireSourcePosition, WireStepRef,
-};
+use crate::report_wire::{WireAdditionalStep, WirePhaseSteps, WireScenarioSteps, WireStepRef};
+use crate::source_frame::SourcePosition;
 
 pub(crate) fn duration_milliseconds(duration: Duration) -> u64 {
     let Ok(millis) = u64::try_from(duration.as_millis()) else {
@@ -26,8 +25,8 @@ pub(crate) fn u32_to_usize_saturating(value: u32) -> usize {
     converted
 }
 
-pub(crate) fn wire_source_position(position: SourcePosition) -> WireSourcePosition {
-    WireSourcePosition {
+pub(crate) fn wire_source_position(position: PanicSourcePosition) -> SourcePosition {
+    SourcePosition {
         file: position.file,
         line: u32_to_usize_saturating(position.line),
         column: Some(u32_to_usize_saturating(position.column)),

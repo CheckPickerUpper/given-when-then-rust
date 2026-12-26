@@ -81,24 +81,28 @@ Each scenario expands into native Rust `#[test]` functions under its module path
 
 ## Install
 
-Add `given-when-then` as a dev-dependency, then install `cargo-given-when-then`
-and `given-when-then-report` (which provides the `gwt-report` binary) once to
-build the standalone HTML and JSON reports.
+Add `given-when-then` (and `serde` with `derive` for `examples!` structs) as dev-dependencies, then install `cargo-given-when-then` from crates.io (`0.3.1`):
 
 ```sh
 cargo add --dev given-when-then
-cargo install --locked cargo-given-when-then given-when-then-report
+cargo add --dev serde --features derive
+cargo install --locked cargo-given-when-then
 cargo given-when-then test
+```
+
+To install unreleased `0.4.0` from `main`, which embeds the shared offline HTML report shells directly inside `cargo-given-when-then`:
+
+```sh
+cargo install --locked --git https://github.com/CheckPickerUpper/given-when-then-rust cargo-given-when-then
 ```
 
 Use `cargo given-when-then nextest` if `cargo-nextest` is installed to attach
 per-attempt captured stdout and stderr via JUnit XML.
 
-The library, the Cargo runner, and the report renderer ship as separate crates
-so your project's `cargo test` builds do not compile the CLI, HTML template
-engine, syntax highlighter, or JUnit parser. You can run scenarios with plain
-`cargo test` or `cargo nextest run` without installing the runner or
-`gwt-report`. `given-when-then-macros` and `given-when-then-names` are internal
+The library and the Cargo runner ship as separate crates so your project's
+`cargo test` builds do not compile the CLI or JUnit parser. You can run
+scenarios with plain `cargo test` or `cargo nextest run` without installing the
+runner. `given-when-then-macros` and `given-when-then-names` are internal
 support crates used by `given-when-then`; do not add them directly to your
 `Cargo.toml`.
 
@@ -169,13 +173,14 @@ Also see the [RPG potion failure screenshot](assets/rpg-healing-failure.png),
 
 ## Versions
 
-The crates published from this repository are at version `0.3.1`:
+Crates published on crates.io from this repository are at version `0.3.1`:
 [given-when-then](https://crates.io/crates/given-when-then) and
 [cargo-given-when-then](https://crates.io/crates/cargo-given-when-then).
-HTML rendering, run comparison, and settings validation live in
-[given-when-then-report](https://github.com/CheckPickerUpper/given-when-then-report)
-(`gwt-report`). `given-when-then-macros` and `given-when-then-names` are
-internal support crates.
+Published `0.3.1` renders reports in Rust through a separate Rust report library
+crate (including `compare` and `check-settings`). Unreleased `0.4.0` on `main`
+embeds the shared offline HTML report shells directly inside
+`cargo-given-when-then`. `given-when-then-macros` and `given-when-then-names`
+are internal support crates.
 
 ## License
 

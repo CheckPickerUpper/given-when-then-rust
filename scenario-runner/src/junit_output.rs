@@ -12,7 +12,7 @@ use crate::attempt_records::{
     AttemptSequence, NativeAttemptResult, SavedAttempt, attempts_in_order, map_attempts,
     native_attempt_result,
 };
-use crate::run_input_wire::AttemptOutput;
+use crate::report_wire::AttemptOutput;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub(crate) enum OutputStream {

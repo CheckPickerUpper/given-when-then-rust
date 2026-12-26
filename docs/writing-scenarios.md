@@ -137,7 +137,7 @@ Requirements for `examples!`:
 - Row expressions must evaluate in a `const` context because both the generated tests and the catalog read the same constants.
 - The row type must implement `serde::Serialize`.
 - Step sentences can interpolate struct fields with `<field>`, where each referenced field implements `std::fmt::Display`.
-- Placeholder names start with a lowercase ASCII letter or underscore and continue with lowercase ASCII letters, digits, or underscores. Angle brackets that do not match that pattern (such as `credit < 0` or `<not-a-field>`) and literal `{}` braces stay literal text.
+- Placeholder names start with a lowercase ASCII letter or `_` and continue with lowercase ASCII letters, digits, or `_`. Angle brackets that do not match that pattern (such as `credit < 0` or `<not-a-field>`) and literal `{}` braces stay literal text.
 - Raw identifiers drop the `r#` prefix in placeholders: write `<type>` for a field named `r#type`, even if `#[serde(rename = "...")]` renames the serialized field.
 - Referring to a missing field or using `<field>` in a scenario without `examples!` fails at compile time.
 

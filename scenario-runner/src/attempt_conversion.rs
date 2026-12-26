@@ -1,10 +1,10 @@
+use camino::Utf8Path;
 use given_when_then::expectation::{
-    AssertionIntent, AssertionPolarity, ExpectationFailure, RefusedExpectation,
-    UnexpectedPassAssertion,
+    AssertionIntent, ExpectationFailure, RefusedExpectation, UnexpectedPassAssertion,
 };
 use given_when_then::panic_location::{
     CallSiteNotFound, CapturedFrame, FrameFact, FrameFile, MissingPanicLocation, PanicLocation,
-    SourcePosition, StepCallSite,
+    SourcePosition as PanicSourcePosition, StepCallSite,
 };
 use given_when_then::scenario_catalog::ScenarioSteps;
 use given_when_then::scenario_run::{
@@ -13,19 +13,26 @@ use given_when_then::scenario_run::{
 
 use crate::attempt_records::SavedAttempt;
 use crate::matcher_catalog::wire_matcher_id;
-use crate::run_input_wire::{
+use crate::report_wire::{
     AssertionFailure, AssertionFailureKind, AttemptFailure, AttemptOutput, AttemptResult,
-    CaseAttempt, WireAssertionPolarity, WireCallSite, WirePanicLocation, WireSourcePosition,
+    CaseAttempt, WireCallSite, WirePanicLocation,
 };
+use crate::source_frame::{FramedPosition, SourcePosition, read_framed_position};
 use crate::step_conversion::{
     convert_recorded_step, convert_then_step_position, duration_milliseconds,
     u32_to_usize_saturating, wire_source_position,
 };
 
+#[derive(Clone, Copy)]
+pub(crate) struct AttemptContext<'run> {
+    pub(crate) workspace: &'run Utf8Path,
+    pub(crate) steps: &'run ScenarioSteps,
+}
+
 pub(crate) fn convert_case_attempt(
     saved: SavedAttempt,
     output: AttemptOutput,
-    steps: &ScenarioSteps,
+    context: AttemptContext<'_>,
 ) -> CaseAttempt {
     let number = match saved.record.attempt {
         AttemptNumber::Nextest { number } => Some(number),
@@ -35,24 +42,26 @@ pub(crate) fn convert_case_attempt(
         number,
         duration_ms: duration_milliseconds(saved.record.duration),
         completed_at: Some(saved.record.completed_at),
+        steps: Vec::new(),
         output,
-        result: convert_attempt_outcome(saved.record.outcome, steps),
+        caught_panics: Vec::new(),
+        result: convert_attempt_outcome(saved.record.outcome, context),
     }
 }
 
 pub(crate) fn convert_unverified_attempt(
     saved: SavedAttempt,
-    steps: &ScenarioSteps,
+    context: AttemptContext<'_>,
 ) -> CaseAttempt {
     let output = AttemptOutput::NotCaptured {
         reason: "Attempt output was not assigned because the case is incomplete.".to_owned(),
     };
-    convert_case_attempt(saved, output, steps)
+    convert_case_attempt(saved, output, context)
 }
 
 fn convert_attempt_outcome(
-    outcome: AttemptOutcome<SourcePosition>,
-    steps: &ScenarioSteps,
+    outcome: AttemptOutcome<PanicSourcePosition>,
+    context: AttemptContext<'_>,
 ) -> AttemptResult {
     match outcome {
         AttemptOutcome::Passed => AttemptResult::Passed,
@@ -62,8 +71,11 @@ fn convert_attempt_outcome(
                 expected.failure,
                 AssertionIntent::ExpectedToFail,
                 AssertionFailureKind::Mismatch,
-                Some(wire_source_position(expected.location.position)),
-                convert_call_site(expected.location.call_site),
+                Some(frame_source_position(
+                    context.workspace,
+                    expected.location.position,
+                )),
+                convert_call_site(context.workspace, expected.location.call_site),
             ),
             because: expected.because.map(|reason| reason.as_str().to_owned()),
         },
@@ -71,25 +83,28 @@ fn convert_attempt_outcome(
             step: convert_then_step_position(passed.step),
             assertion: assertion_from_unexpected_pass(
                 passed.assertion,
-                Some(wire_source_position(passed.location.position)),
-                convert_call_site(passed.location.call_site),
+                Some(frame_source_position(
+                    context.workspace,
+                    passed.location.position,
+                )),
+                convert_call_site(context.workspace, passed.location.call_site),
             ),
             because: passed.because.map(|reason| reason.as_str().to_owned()),
         },
         AttemptOutcome::Panicked(panic) => AttemptResult::Failed {
-            failure: convert_panic(*panic, steps),
+            failure: convert_panic(*panic, context),
         },
     }
 }
 
-fn convert_panic(panic: Panic<SourcePosition>, steps: &ScenarioSteps) -> AttemptFailure {
+fn convert_panic(panic: Panic<PanicSourcePosition>, context: AttemptContext<'_>) -> AttemptFailure {
     let step = match panic.step {
         PanicStep::BeforeGiven => None,
-        PanicStep::InStep(recorded) => Some(convert_recorded_step(recorded, steps)),
+        PanicStep::InStep(recorded) => Some(convert_recorded_step(recorded, context.steps)),
     };
     match (step, panic.message) {
         (Some(step), PanicMessage::Expectation(failure)) => {
-            let (position, call_site) = panic_location_parts(panic.location);
+            let (position, call_site) = panic_location_parts(context.workspace, panic.location);
             AttemptFailure::Assertions {
                 step,
                 declaration: None,
@@ -103,7 +118,7 @@ fn convert_panic(panic: Panic<SourcePosition>, steps: &ScenarioSteps) -> Attempt
             }
         }
         (Some(step), PanicMessage::RefusedExpectation(refusal)) => {
-            let (position, call_site) = panic_location_parts(panic.location);
+            let (position, call_site) = panic_location_parts(context.workspace, panic.location);
             AttemptFailure::Assertions {
                 step,
                 declaration: None,
@@ -113,38 +128,42 @@ fn convert_panic(panic: Panic<SourcePosition>, steps: &ScenarioSteps) -> Attempt
         (None, PanicMessage::Expectation(failure)) => AttemptFailure::Panic {
             step: None,
             message: failure.to_string(),
-            location: convert_panic_location(panic.location),
+            location: convert_panic_location(context.workspace, panic.location),
         },
         (None, PanicMessage::RefusedExpectation(refusal)) => AttemptFailure::Panic {
             step: None,
             message: refusal.to_string(),
-            location: convert_panic_location(panic.location),
+            location: convert_panic_location(context.workspace, panic.location),
         },
         (step, PanicMessage::Text { text }) => AttemptFailure::Panic {
             step,
             message: text,
-            location: convert_panic_location(panic.location),
+            location: convert_panic_location(context.workspace, panic.location),
         },
         (step, PanicMessage::NotText) => AttemptFailure::Panic {
             step,
             message: "The test panicked with a non-string payload.".to_owned(),
-            location: convert_panic_location(panic.location),
+            location: convert_panic_location(context.workspace, panic.location),
         },
     }
+}
+
+fn frame_source_position(workspace: &Utf8Path, position: PanicSourcePosition) -> FramedPosition {
+    read_framed_position(workspace, wire_source_position(position))
 }
 
 fn assertion_from_expectation(
     failure: ExpectationFailure,
     intent: AssertionIntent,
     kind: AssertionFailureKind,
-    position: Option<WireSourcePosition>,
+    position: Option<FramedPosition>,
     call_site: WireCallSite,
 ) -> AssertionFailure {
     AssertionFailure {
         kind,
         matcher_id: wire_matcher_id(&failure.matcher),
         matcher_label: failure.call(intent).to_string(),
-        polarity: convert_polarity(&failure.polarity),
+        polarity: failure.polarity,
         expected: failure.expected,
         received: failure.received,
         position,
@@ -154,7 +173,7 @@ fn assertion_from_expectation(
 
 fn assertion_from_refusal(
     refusal: RefusedExpectation,
-    position: Option<WireSourcePosition>,
+    position: Option<FramedPosition>,
     call_site: WireCallSite,
 ) -> AssertionFailure {
     assertion_from_expectation(
@@ -170,14 +189,14 @@ fn assertion_from_refusal(
 
 fn assertion_from_unexpected_pass(
     assertion: UnexpectedPassAssertion,
-    position: Option<WireSourcePosition>,
+    position: Option<FramedPosition>,
     call_site: WireCallSite,
 ) -> AssertionFailure {
     AssertionFailure {
         kind: AssertionFailureKind::Mismatch,
         matcher_id: wire_matcher_id(&assertion.matcher),
         matcher_label: assertion.call().to_string(),
-        polarity: convert_polarity(&assertion.polarity),
+        polarity: assertion.polarity,
         expected: assertion.expected,
         received: assertion.received,
         position,
@@ -185,23 +204,17 @@ fn assertion_from_unexpected_pass(
     }
 }
 
-fn convert_polarity(polarity: &AssertionPolarity) -> WireAssertionPolarity {
-    match polarity {
-        AssertionPolarity::Affirmed => WireAssertionPolarity::Affirmed,
-        AssertionPolarity::Negated => WireAssertionPolarity::Negated,
-    }
-}
-
 fn panic_location_parts(
-    location: PanicLocation<SourcePosition>,
-) -> (Option<WireSourcePosition>, WireCallSite) {
+    workspace: &Utf8Path,
+    location: PanicLocation<PanicSourcePosition>,
+) -> (Option<FramedPosition>, WireCallSite) {
     match location {
         PanicLocation::At {
             position,
             call_site,
         } => (
-            Some(wire_source_position(position)),
-            convert_call_site(call_site),
+            Some(frame_source_position(workspace, position)),
+            convert_call_site(workspace, call_site),
         ),
         PanicLocation::Missing(reason) => (
             None,
@@ -213,14 +226,17 @@ fn panic_location_parts(
     }
 }
 
-fn convert_panic_location(location: PanicLocation<SourcePosition>) -> WirePanicLocation {
+fn convert_panic_location(
+    workspace: &Utf8Path,
+    location: PanicLocation<PanicSourcePosition>,
+) -> WirePanicLocation {
     match location {
         PanicLocation::At {
             position,
             call_site,
         } => WirePanicLocation::At {
-            position: wire_source_position(position),
-            call_site: convert_call_site(call_site),
+            position: frame_source_position(workspace, position),
+            call_site: convert_call_site(workspace, call_site),
         },
         PanicLocation::Missing(reason) => WirePanicLocation::Missing {
             reason: missing_panic_location_text(reason).to_owned(),
@@ -228,11 +244,14 @@ fn convert_panic_location(location: PanicLocation<SourcePosition>) -> WirePanicL
     }
 }
 
-fn convert_call_site(call_site: StepCallSite<SourcePosition>) -> WireCallSite {
+fn convert_call_site(
+    workspace: &Utf8Path,
+    call_site: StepCallSite<PanicSourcePosition>,
+) -> WireCallSite {
     match call_site {
         StepCallSite::InStep => WireCallSite::InStep,
         StepCallSite::Called(position) => WireCallSite::Called {
-            position: wire_source_position(position),
+            position: frame_source_position(workspace, position),
         },
         StepCallSite::NotFound(reason) => convert_call_site_not_found(reason),
     }
@@ -263,7 +282,7 @@ fn convert_call_site_not_found(reason: CallSiteNotFound) -> WireCallSite {
     }
 }
 
-fn extract_frame_positions(frames: &[CapturedFrame]) -> Vec<WireSourcePosition> {
+fn extract_frame_positions(frames: &[CapturedFrame]) -> Vec<SourcePosition> {
     let mut positions = Vec::new();
     for frame in frames {
         for symbol in &frame.symbols {
@@ -283,7 +302,7 @@ fn extract_frame_positions(frames: &[CapturedFrame]) -> Vec<WireSourcePosition> 
                 FrameFact::Known { value } => Some(u32_to_usize_saturating(value)),
                 FrameFact::NotReported => None,
             };
-            positions.push(WireSourcePosition {
+            positions.push(SourcePosition {
                 file: path.clone(),
                 line,
                 column,

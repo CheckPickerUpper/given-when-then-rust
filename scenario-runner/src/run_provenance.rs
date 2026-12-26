@@ -2,7 +2,7 @@ use camino::Utf8Path;
 
 use crate::binary_digest::read_binary_digest;
 use crate::catalog_tests::{BinaryEvidence, CatalogedBinary};
-use crate::run_input_wire::{
+use crate::provenance_wire::{
     ArtifactDigest, ArtifactReadFailure, RunReadings, RunnerExit, SourceProvenance,
     compare_run_readings,
 };

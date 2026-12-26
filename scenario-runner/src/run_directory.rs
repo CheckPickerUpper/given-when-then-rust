@@ -1,7 +1,18 @@
+use std::io;
+
 use camino::{Utf8Path, Utf8PathBuf};
 use jiff::Timestamp;
+use thiserror::Error;
 
 use crate::run_refusal::RunRefusal;
+
+#[derive(Debug, Error)]
+#[error("Cannot create the directory {directory}: {source}")]
+pub(crate) struct CreateDirectoryRefusal {
+    pub(crate) directory: Utf8PathBuf,
+    #[source]
+    pub(crate) source: io::Error,
+}
 
 pub(crate) struct RunDirectory {
     pub(crate) id: String,
@@ -10,7 +21,8 @@ pub(crate) struct RunDirectory {
     pub(crate) catalogs: Utf8PathBuf,
     pub(crate) junit: Utf8PathBuf,
     pub(crate) nextest_tool_config: Utf8PathBuf,
-    pub(crate) run_input: Utf8PathBuf,
+    pub(crate) report_json: Utf8PathBuf,
+    pub(crate) report_html: Utf8PathBuf,
 }
 
 pub(crate) fn create_run_directory(
@@ -31,31 +43,32 @@ pub(crate) fn create_run_directory(
         id,
         junit: root.join("junit.xml"),
         nextest_tool_config: root.join("nextest-tool-config.toml"),
-        run_input: root.join("run-input.json"),
+        report_json: root.join("report.json"),
+        report_html: root.join("report.html"),
         root,
         attempts,
         catalogs,
     })
 }
 
-fn temporary_report_directory(
+pub(crate) fn temporary_report_directory(
     report_directory: &Utf8Path,
     operation: &str,
     started_at: Timestamp,
-) -> Result<tempfile::TempDir, RunRefusal> {
+) -> Result<tempfile::TempDir, CreateDirectoryRefusal> {
     create_directory_all(report_directory)?;
     let prefix = format!("{operation}-{}-", started_at.strftime("%Y%m%dT%H%M%SZ"));
     tempfile::Builder::new()
         .prefix(&prefix)
         .tempdir_in(report_directory)
-        .map_err(|source| RunRefusal::CreateDirectory {
+        .map_err(|source| CreateDirectoryRefusal {
             directory: report_directory.join(format!("{prefix}*")),
             source,
         })
 }
 
-fn create_directory_all(directory: &Utf8Path) -> Result<(), RunRefusal> {
-    std::fs::create_dir_all(directory).map_err(|source| RunRefusal::CreateDirectory {
+fn create_directory_all(directory: &Utf8Path) -> Result<(), CreateDirectoryRefusal> {
+    std::fs::create_dir_all(directory).map_err(|source| CreateDirectoryRefusal {
         directory: directory.to_owned(),
         source,
     })

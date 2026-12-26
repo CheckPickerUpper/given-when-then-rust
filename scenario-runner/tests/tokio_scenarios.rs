@@ -171,7 +171,10 @@ struct SavedFramedPosition {
 #[derive(Debug, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 enum SavedCodeFrame {
-    Read {},
+    Read {
+        first_line: usize,
+        lines: Vec<String>,
+    },
     Unreadable {},
     LineOutsideFile {},
 }
@@ -300,12 +303,27 @@ fn assert_async_outcomes(report: &SavedReport, html: &str) {
         attempts.get("balance.interest"),
         Some(SavedAttemptResult::UnexpectedPass {})
     ));
-    assert!(html.contains("Not yet proven"));
-    assert!(html.contains("Unexpected pass"));
-    assert_failed_cache_case(attempts.get("balance.cache").copied(), html);
+    let embedded_json = extract_embedded_report_json(html);
+    let embedded_report: SavedReport = serde_json::from_str(embedded_json)
+        .expect("The HTML report embeds valid schema version 1 report JSON");
+    assert_eq!(embedded_report.schema_version, 1);
+    assert!(embedded_json.contains("balance.bonus"));
+    assert!(embedded_json.contains("balance.interest"));
+    assert_failed_cache_case(attempts.get("balance.cache").copied(), embedded_json);
 }
 
-fn assert_failed_cache_case(cache_result: Option<&SavedAttemptResult>, html: &str) {
+fn extract_embedded_report_json(html: &str) -> &str {
+    let marker = r#"<script id="gwt-report-data" type="application/json">"#;
+    let (_, after_open) = html
+        .split_once(marker)
+        .expect("The HTML report includes the embedded report JSON script");
+    let (payload, _) = after_open
+        .split_once("</script>")
+        .expect("The embedded report JSON script closes cleanly");
+    payload
+}
+
+fn assert_failed_cache_case(cache_result: Option<&SavedAttemptResult>, embedded_json: &str) {
     let Some(SavedAttemptResult::Failed {
         failure: SavedAttemptFailure::Assertions { step, assertions },
     }) = cache_result
@@ -328,13 +346,21 @@ fn assert_failed_cache_case(cache_result: Option<&SavedAttemptResult>, html: &st
     let (
         Some(SavedFramedPosition {
             position,
-            frame: SavedCodeFrame::Read {},
+            frame:
+                SavedCodeFrame::Read {
+                    first_line: assertion_first_line,
+                    lines: assertion_lines,
+                },
         }),
         SavedCallSite::Called {
             position:
                 SavedFramedPosition {
                     position: caller,
-                    frame: SavedCodeFrame::Read {},
+                    frame:
+                        SavedCodeFrame::Read {
+                            first_line: caller_first_line,
+                            lines: caller_lines,
+                        },
                 },
         },
     ) = (&assertion.position, &assertion.call_site)
@@ -354,16 +380,23 @@ fn assert_failed_cache_case(cache_result: Option<&SavedAttemptResult>, html: &st
             "await;"
         )
     );
-    assert!(html.contains("The cached balance matches the ledger"));
-    for location in [position.to_string(), format!("Called from {caller}")] {
-        let (_, source) = html
-            .split_once(&format!("<code>{location}</code>"))
-            .expect("The report shows the exact source location");
-        let (frame, _) = source
-            .split_once("</pre>")
-            .expect("The source location has a code frame");
-        assert!(frame.contains("class=\"giallo-caret-target\""));
-    }
+    assert_eq!(
+        assertion_lines
+            .get(position.line - *assertion_first_line)
+            .map(|line| line.trim()),
+        Some("expect(balance).to_equal(75);")
+    );
+    assert_eq!(
+        caller_lines
+            .get(caller.line - *caller_first_line)
+            .map(|line| line.trim()),
+        Some(
+            r#"but!("The cached balance matches the ledger", |check| { check_balance(balance).await; });"#
+        )
+    );
+    assert!(embedded_json.contains("The cached balance matches the ledger"));
+    assert!(embedded_json.contains("expect(balance).to_equal(75);"));
+    assert!(embedded_json.contains("check_balance(balance).await;"));
 }
 
 fn record_single_attempt<'report>(

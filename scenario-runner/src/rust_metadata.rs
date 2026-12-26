@@ -2,7 +2,7 @@ use camino::Utf8PathBuf;
 use nextest_metadata::RustBinaryId;
 use serde::{Deserialize, Serialize};
 
-use crate::run_input_wire::{ObservedIoError, RunnerExit};
+use crate::provenance_wire::{ObservedIoError, RunnerExit};
 
 #[derive(Clone, Copy, Debug, Deserialize, Eq, PartialEq, Serialize)]
 #[serde(rename_all = "snake_case")]

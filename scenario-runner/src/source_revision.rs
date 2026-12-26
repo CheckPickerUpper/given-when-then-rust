@@ -2,7 +2,7 @@ use std::process::Command;
 
 use camino::Utf8Path;
 
-use crate::run_input_wire::{GitReadFailure, WorktreeStatus};
+use crate::provenance_wire::{GitReadFailure, WorktreeStatus};
 use crate::run_refusal::{command_line, runner_exit};
 
 pub(crate) struct CheckoutReadings {

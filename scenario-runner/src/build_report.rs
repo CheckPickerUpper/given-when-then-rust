@@ -1,6 +1,6 @@
 use std::collections::{BTreeMap, BTreeSet};
 
-use camino::Utf8PathBuf;
+use camino::{Utf8Path, Utf8PathBuf};
 use given_when_then::scenario_catalog::{
     CatalogScenario, FeatureSection, ScenarioBody, ScenarioCases, ScenarioRun, ScenarioSteps,
 };
@@ -9,30 +9,33 @@ use jiff::Timestamp;
 use thiserror::Error;
 
 use crate::attempt_conversion::{
-    convert_unverified_attempt, example_values_map, format_unmatched_attempts_note,
+    AttemptContext, convert_unverified_attempt, example_values_map, format_unmatched_attempts_note,
 };
 use crate::attempt_records::{
     AttemptReadIssue, AttemptRecords, SavedAttempt, read_attempt_records,
 };
-use crate::case_outcome::{excluded_outcome, rerun_command_spec, selected_outcome};
+use crate::case_outcome::{excluded_outcome, resolve_rerun_command, selected_outcome};
 use crate::catalog_tests::BinaryEvidence;
 use crate::junit_output::{CaseOutputLookup, RunOutputs, take_case_evidence};
 use crate::matcher_catalog::{MatcherCatalogBuilder, MatcherConflict, ScenarioMatcherRegistration};
-use crate::report_tool::ResolvedSettings;
-use crate::run_input_wire::{
-    AppliedFilters, CaseInputOutcome, InputCase, InputScenario, InputScenarioBody,
-    RUN_INPUT_SCHEMA_VERSION, RunDetail, RunInput, RunOutputBlock, RunProvenance, RunTiming,
-    RunnerExit, RunnerInfo, WireFeature, WireFeatureSection,
+use crate::provenance_wire::{RunProvenance, RunnerExit};
+use crate::report_wire::{
+    AppliedFilters, REPORT_SCHEMA_VERSION, ReportCase, ReportCaseOutcome, ReportCaseSet,
+    ReportExampleCase, ReportFeature, ReportFeatureSection, ReportRun, ReportScenario,
+    ReportScenarioBody, ReportScenarioCases, RunDetail, RunOutputBlock, RunReport, RunTiming,
+    RunnerInfo,
 };
 use crate::rust_metadata::{RustRunMetadata, cargo_runner_spec};
+use crate::settings_file::ResolvedSettings;
 use crate::step_conversion::convert_scenario_steps;
 use crate::test_selection::{TestMatch, TestSelection};
 
-pub(crate) struct BuildRunInputRequest {
+pub(crate) struct BuildReportRequest {
     pub(crate) id: String,
     pub(crate) started_at: Timestamp,
     pub(crate) finished_at: Timestamp,
     pub(crate) workspace: Utf8PathBuf,
+    pub(crate) report_json: Utf8PathBuf,
     pub(crate) runner_arguments: Vec<String>,
     pub(crate) runner_metadata: RustRunMetadata,
     pub(crate) settings: ResolvedSettings,
@@ -47,7 +50,7 @@ pub(crate) struct BuildRunInputRequest {
 }
 
 #[derive(Debug, Error)]
-pub(crate) enum BuildRunInputRefusal {
+pub(crate) enum BuildReportRefusal {
     #[error(transparent)]
     MatcherConflict(#[from] Box<MatcherConflict>),
     #[error("Cannot encode Rust runner metadata: {0}")]
@@ -74,21 +77,23 @@ pub(crate) enum BuildRunInputRefusal {
     },
 }
 
-pub(crate) fn build_run_input(
-    request: BuildRunInputRequest,
-) -> Result<RunInput, BuildRunInputRefusal> {
+pub(crate) fn build_run_report(
+    request: BuildReportRequest,
+) -> Result<RunReport, BuildReportRefusal> {
     let AttemptRecords {
         attempts,
         read_issues,
     } = read_attempt_records(&request.attempts_directory);
     let metadata = serde_json::to_value(&request.runner_metadata)
-        .map_err(BuildRunInputRefusal::EncodeMetadata)?;
+        .map_err(BuildReportRefusal::EncodeMetadata)?;
     let runner_spec = cargo_runner_spec(request.runner_metadata.runner_kind);
     let runner_command = std::iter::once("cargo")
         .chain(runner_spec.subcommand.iter().copied())
         .map(str::to_owned)
         .collect();
-    let mut join = RunInputJoin {
+    let mut join = ReportJoin {
+        workspace: &request.workspace,
+        report_json: &request.report_json,
         read_issues: &read_issues,
         outputs: request.outputs,
         attempts: BTreeMap::new(),
@@ -132,32 +137,35 @@ pub(crate) fn build_run_input(
         }
     }
     let unmatched: Vec<SavedAttempt> = join.attempts.into_values().flatten().collect();
+    let features = join.features;
     let notes = build_run_notes(&read_issues, &unmatched);
-    Ok(RunInput {
-        schema_version: RUN_INPUT_SCHEMA_VERSION,
-        id: request.id,
-        started_at: request.started_at,
-        finished_at: request.finished_at,
-        workspace: request.workspace,
-        runner: RunnerInfo {
-            name: runner_spec.name.to_owned(),
-            command: runner_command,
-            arguments: request.runner_arguments,
-            unit_label: "Test binary".to_owned(),
-            language: "rust".to_owned(),
-            unexpected_pass_hint: Some(".failing()".to_owned()),
-            metadata,
+    Ok(RunReport {
+        schema_version: REPORT_SCHEMA_VERSION,
+        run: ReportRun {
+            id: request.id,
+            started_at: request.started_at,
+            finished_at: request.finished_at,
+            workspace: request.workspace,
+            runner: RunnerInfo {
+                name: runner_spec.name.to_owned(),
+                command: runner_command,
+                arguments: request.runner_arguments,
+                unit_label: "Test binary".to_owned(),
+                language: "rust".to_owned(),
+                unexpected_pass_hint: Some(".failing()".to_owned()),
+                metadata,
+            },
+            exit: request.exit,
+            provenance: request.provenance,
+            filters: request.filters,
+            timings: request.timings,
+            details: request.details,
+            notes,
+            empty_verdict: None,
         },
-        settings: Some(request.settings),
-        exit: request.exit,
-        provenance: request.provenance,
-        filters: request.filters,
-        timings: request.timings,
-        details: request.details,
-        notes,
-        empty_verdict: None,
+        settings: request.settings,
         matchers: matchers.finish(),
-        features: join.features,
+        features,
     })
 }
 
@@ -188,12 +196,14 @@ fn build_run_notes(
     notes
 }
 
-struct RunInputJoin<'run> {
+struct ReportJoin<'run> {
+    workspace: &'run Utf8Path,
+    report_json: &'run Utf8Path,
     read_issues: &'run [AttemptReadIssue],
     outputs: RunOutputs,
     attempts: BTreeMap<ScenarioCase<String>, Vec<SavedAttempt>>,
     behaviors: BTreeMap<String, String>,
-    features: Vec<WireFeature>,
+    features: Vec<ReportFeature>,
 }
 
 struct BinaryJoin<'run> {
@@ -207,15 +217,15 @@ fn register_binary_case(
     binary: &mut BinaryJoin<'_>,
     case: &ScenarioCase<String>,
     native_test: &str,
-) -> Result<(), BuildRunInputRefusal> {
+) -> Result<(), BuildReportRefusal> {
     if !binary.cases.insert(case.clone()) {
-        return Err(BuildRunInputRefusal::DuplicateCase {
+        return Err(BuildReportRefusal::DuplicateCase {
             binary: binary.id.to_owned(),
             case: case.clone(),
         });
     }
     if let Some(first) = binary.tests.get(native_test) {
-        return Err(BuildRunInputRefusal::DuplicateTest {
+        return Err(BuildReportRefusal::DuplicateTest {
             binary: binary.id.to_owned(),
             native_test: native_test.to_owned(),
             first: Box::new(first.clone()),
@@ -227,9 +237,9 @@ fn register_binary_case(
 }
 
 fn add_feature_sections(
-    join: &mut RunInputJoin<'_>,
+    join: &mut ReportJoin<'_>,
     name: String,
-    sections: Vec<WireFeatureSection>,
+    sections: Vec<ReportFeatureSection>,
 ) {
     match join
         .features
@@ -237,14 +247,11 @@ fn add_feature_sections(
         .find(|feature| feature.name == name)
     {
         Some(feature) => feature.sections.extend(sections),
-        None => join.features.push(WireFeature { name, sections }),
+        None => join.features.push(ReportFeature { name, sections }),
     }
 }
 
-fn take_case_attempts(
-    join: &mut RunInputJoin<'_>,
-    case: &ScenarioCase<String>,
-) -> Vec<SavedAttempt> {
+fn take_case_attempts(join: &mut ReportJoin<'_>, case: &ScenarioCase<String>) -> Vec<SavedAttempt> {
     let Some(attempts) = join.attempts.remove(case) else {
         return Vec::new();
     };
@@ -252,12 +259,12 @@ fn take_case_attempts(
 }
 
 fn convert_section(
-    join: &mut RunInputJoin<'_>,
+    join: &mut ReportJoin<'_>,
     binary: &mut BinaryJoin<'_>,
     section: FeatureSection<CatalogScenario>,
-) -> Result<WireFeatureSection, BuildRunInputRefusal> {
+) -> Result<ReportFeatureSection, BuildReportRefusal> {
     match section {
-        FeatureSection::Scenario { scenario } => Ok(WireFeatureSection::Scenario {
+        FeatureSection::Scenario { scenario } => Ok(ReportFeatureSection::Scenario {
             scenario: Box::new(convert_scenario(join, binary, scenario)?),
         }),
         FeatureSection::Rule { name, scenarios } => {
@@ -265,7 +272,7 @@ fn convert_section(
             for scenario in scenarios {
                 converted.push(convert_scenario(join, binary, scenario)?);
             }
-            Ok(WireFeatureSection::Rule {
+            Ok(ReportFeatureSection::Rule {
                 name,
                 scenarios: converted,
             })
@@ -274,33 +281,33 @@ fn convert_section(
 }
 
 fn convert_scenario(
-    join: &mut RunInputJoin<'_>,
+    join: &mut ReportJoin<'_>,
     binary: &mut BinaryJoin<'_>,
     scenario: CatalogScenario,
-) -> Result<InputScenario, BuildRunInputRefusal> {
+) -> Result<ReportScenario, BuildReportRefusal> {
     let behavior = scenario.behavior;
     if let Some(first_binary) = join
         .behaviors
         .insert(behavior.clone(), binary.id.to_owned())
     {
-        return Err(BuildRunInputRefusal::DuplicateBehavior {
+        return Err(BuildReportRefusal::DuplicateBehavior {
             behavior,
             first_binary,
             second_binary: binary.id.to_owned(),
         });
     }
     let body = match scenario.body {
-        ScenarioBody::ToDo => InputScenarioBody::ToDo,
+        ScenarioBody::ToDo => ReportScenarioBody::ToDo,
         ScenarioBody::Written { steps, run, cases } => {
             let wire_steps = convert_scenario_steps(&steps);
             let cases = convert_written_cases(join, binary, &behavior, &steps, &run, cases)?;
-            InputScenarioBody::Cases {
+            ReportScenarioBody::Cases(Box::new(ReportScenarioCases {
                 steps: wire_steps,
                 cases,
-            }
+            }))
         }
     };
-    Ok(InputScenario {
+    Ok(ReportScenario {
         behavior,
         sentence: scenario.sentence,
         tags: scenario
@@ -315,13 +322,13 @@ fn convert_scenario(
 }
 
 fn convert_written_cases(
-    join: &mut RunInputJoin<'_>,
+    join: &mut ReportJoin<'_>,
     binary: &mut BinaryJoin<'_>,
     behavior: &str,
     scenario_steps: &ScenarioSteps,
     run: &ScenarioRun,
     cases: ScenarioCases,
-) -> Result<Vec<InputCase>, BuildRunInputRefusal> {
+) -> Result<ReportCaseSet, BuildReportRefusal> {
     match cases {
         ScenarioCases::Single { native_test } => {
             let case = ScenarioCase::Single {
@@ -329,14 +336,14 @@ fn convert_written_cases(
             };
             let outcome =
                 convert_written_outcome(join, binary, &case, &native_test, scenario_steps, run)?;
-            Ok(vec![InputCase {
-                key: None,
-                native_name: native_test,
-                values: None,
-                steps: None,
-                rerun_command: Some(rerun_command_spec(&case)),
-                outcome,
-            }])
+            let rerun_command = resolve_rerun_command(&case, join.report_json);
+            Ok(ReportCaseSet::Single {
+                case: Box::new(ReportCase {
+                    native_name: native_test,
+                    rerun_command,
+                    outcome,
+                }),
+            })
         }
         ScenarioCases::Examples { rows } => {
             let mut converted = Vec::with_capacity(rows.len());
@@ -353,42 +360,50 @@ fn convert_written_cases(
                     &row.steps,
                     run,
                 )?;
-                converted.push(InputCase {
-                    key: Some(row.key),
-                    native_name: row.native_test,
+                let rerun_command = resolve_rerun_command(&case, join.report_json);
+                converted.push(ReportExampleCase {
+                    key: row.key,
                     values: example_values_map(row.values),
-                    steps: Some(convert_scenario_steps(&row.steps)),
-                    rerun_command: Some(rerun_command_spec(&case)),
-                    outcome,
+                    steps: convert_scenario_steps(&row.steps),
+                    case: ReportCase {
+                        native_name: row.native_test,
+                        rerun_command,
+                        outcome,
+                    },
                 });
             }
-            Ok(converted)
+            Ok(ReportCaseSet::Examples { rows: converted })
         }
     }
 }
 
 fn convert_written_outcome(
-    join: &mut RunInputJoin<'_>,
+    join: &mut ReportJoin<'_>,
     binary: &mut BinaryJoin<'_>,
     case: &ScenarioCase<String>,
     native_test: &str,
     steps: &ScenarioSteps,
     run: &ScenarioRun,
-) -> Result<CaseInputOutcome, BuildRunInputRefusal> {
+) -> Result<ReportCaseOutcome, BuildReportRefusal> {
     register_binary_case(binary, case, native_test)?;
     let attempts = take_case_attempts(join, case);
+    let context = AttemptContext {
+        workspace: join.workspace,
+        steps,
+    };
     match binary.selection.test(native_test) {
-        None => Ok(CaseInputOutcome::Incomplete {
+        None => Ok(ReportCaseOutcome::Incomplete {
             summary: "The runner did not report whether this test was selected.".to_owned(),
             earlier_attempts: attempts
                 .into_iter()
-                .map(|attempt| convert_unverified_attempt(attempt, steps))
+                .map(|attempt| convert_unverified_attempt(attempt, context))
                 .collect(),
             output: None,
             log_path: None,
+            trace: None,
         }),
         Some(TestMatch::Excluded(exclusion)) => {
-            Ok(excluded_outcome(exclusion, run, attempts, steps))
+            Ok(excluded_outcome(exclusion, run, attempts, context))
         }
         Some(TestMatch::Selected) => {
             let lookup = CaseOutputLookup {
@@ -400,7 +415,7 @@ fn convert_written_outcome(
                 attempts,
                 join.read_issues,
                 evidence,
-                steps,
+                context,
             ))
         }
     }

@@ -8,13 +8,16 @@ use given_when_then::scenario_run::ScenarioCase;
 use nextest_metadata::RustBinaryId;
 use thiserror::Error;
 
-use crate::build_run_input::BuildRunInputRefusal;
+use crate::build_report::BuildReportRefusal;
 use crate::catalog_tests::CatalogReadRefusal;
-use crate::report_tool::ReportToolRefusal;
+use crate::compare_runs::CompareRefusal;
+use crate::provenance_wire::RunnerExit;
+use crate::report_render::RenderReportRefusal;
 use crate::rerun_invocation::CargoTargetRefusal;
-use crate::run_input_wire::RunnerExit;
+use crate::run_directory::CreateDirectoryRefusal;
 use crate::saved_report_rerun::SavedReportRefusal;
 use crate::scenario_filters::{ScenarioFilterRefusal, ScenarioFilters};
+use crate::settings_file::SettingsRefusal;
 use crate::test_selection::{NativeTest, TestSelectionRefusal};
 
 #[derive(Debug, Error)]
@@ -36,13 +39,11 @@ pub(crate) enum RunRefusal {
         source: io::Error,
     },
     #[error(transparent)]
-    ReportTool(#[from] ReportToolRefusal),
-    #[error("Cannot create the directory {directory}: {source}")]
-    CreateDirectory {
-        directory: Utf8PathBuf,
-        #[source]
-        source: io::Error,
-    },
+    Settings(#[from] SettingsRefusal),
+    #[error("Cannot encode settings JSON: {0}")]
+    EncodeSettings(#[source] serde_json::Error),
+    #[error(transparent)]
+    CreateDirectory(#[from] CreateDirectoryRefusal),
     #[error("Cannot start catalog collection at test binary {binary}: {source}")]
     StartCatalogWorker {
         binary: RustBinaryId,
@@ -178,19 +179,11 @@ pub(crate) enum RunRefusal {
         source: TestSelectionRefusal,
     },
     #[error(transparent)]
-    BuildRunInput(#[from] BuildRunInputRefusal),
-    #[error("Cannot write {path}: {source}")]
-    RunInputFile {
-        path: Utf8PathBuf,
-        #[source]
-        source: io::Error,
-    },
-    #[error("Cannot encode {path}: {source}")]
-    WriteRunInput {
-        path: Utf8PathBuf,
-        #[source]
-        source: serde_json::Error,
-    },
+    BuildReport(#[from] BuildReportRefusal),
+    #[error(transparent)]
+    RenderReport(#[from] RenderReportRefusal),
+    #[error(transparent)]
+    Compare(#[from] CompareRefusal),
 }
 
 #[derive(Debug, Error)]

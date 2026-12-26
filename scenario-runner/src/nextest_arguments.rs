@@ -5,7 +5,7 @@ use crate::cargo_test_arguments::{
     manifest_options,
 };
 use crate::libtest_arguments::libtest_arguments_without_test_names;
-use crate::run_directory::RunDirectory;
+use crate::run_directory::{CreateDirectoryRefusal, RunDirectory};
 use crate::run_refusal::RunRefusal;
 use crate::runner_invocation::{cargo_arguments, test_binary_arguments};
 use crate::rust_metadata::CargoRunner;
@@ -174,7 +174,7 @@ fn nextest_exact_literal(value: &str) -> String {
 
 pub(crate) fn prepare_archive_extraction(run: &RunDirectory) -> Result<Vec<String>, RunRefusal> {
     let directory = run.root.join("nextest-archive");
-    std::fs::create_dir(&directory).map_err(|source| RunRefusal::CreateDirectory {
+    std::fs::create_dir(&directory).map_err(|source| CreateDirectoryRefusal {
         directory: directory.clone(),
         source,
     })?;

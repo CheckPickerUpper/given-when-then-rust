@@ -1,6 +1,6 @@
 [package]
 name = "given-when-then-names"
-version = "0.3.1"
+version = "0.4.0"
 edition = "2024"
 license = "MIT OR Apache-2.0"
 description = "Internal identifier parsing crate shared by given-when-then and given-when-then-macros; do not add directly"
